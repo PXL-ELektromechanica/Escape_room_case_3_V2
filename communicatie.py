@@ -13,13 +13,14 @@
 #      spBv1.0/<groep>/DDATA/<box>/<dev>    bij een wijziging:
 #        Status  (String)  inactief, puzzel1, puzzel2, puzzel3, opgelost, test
 #        Modus   (String)  LOKAAL of PLC
-#        Event   (String)  puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost
+#        Event   (String)  puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost, noodreset (na een reset)
 #        Code    (String)  de code van puzzel 3 (als MQTT_STUUR_CODE = True)
 #      spBv1.0/<groep>/NDEATH/<box>         automatisch (last will) als de box wegvalt
 #    Deze box luistert naar:
 #      spBv1.0/<groep>/DCMD/<box>/<dev>:
 #        Commando/Start (Boolean true) = zelfde als *1234# (alleen als de box inactief is)
-#        Commando/Reset (Boolean true) = zelfde als *0000# (alleen op het eindscherm)
+#        Commando/Reset (Boolean true) = op ELK moment terug naar inactief, ook midden in een puzzel
+#                                        (zoals de geheime resetcode CODE_NOODRESET op het keypad)
 #        Commando       (String)       "start", "reset" of "status"
 #      spBv1.0/<groep>/NCMD/<box>:
 #        Node Control/Rebirth (Boolean true) = stuur NBIRTH en DBIRTH opnieuw
@@ -32,7 +33,7 @@ if MICROPYTHON:
 else:
     from node import SparkplugNode
 
-COMMANDO_CODES = {"start": CODE_START, "reset": CODE_RESET}
+COMMANDO_CODES = {"start": CODE_START}   # "reset" werkt altijd, zie neem_noodreset()
 
 # onderwerp in de code -> naam van de Sparkplug-metric
 METRICS = {"status": "Status", "modus": "Modus", "event": "Event", "code": "Code"}
@@ -42,6 +43,7 @@ andere_boxen = {}            # laatst bekende status van de andere boxen, bv. {"
 _node = None
 _bewaard = {"status": "inactief", "modus": "", "event": "", "code": ""}   # huidige waarden voor de DBIRTH
 _commando = None             # code die via MQTT binnenkwam en nog niet opgehaald is
+_noodreset = False           # reset-commando via MQTT ontvangen en nog niet afgehandeld
 
 
 def _toestand():
@@ -51,8 +53,10 @@ def _toestand():
 
 def _op_commando(naam):
     """Wordt opgeroepen door de node bij een DCMD: start of reset."""
-    global _commando
-    if naam in COMMANDO_CODES:
+    global _commando, _noodreset
+    if naam == "reset":
+        _noodreset = True
+    elif naam in COMMANDO_CODES:
         _commando = COMMANDO_CODES[naam]
 
 
@@ -106,6 +110,15 @@ def neem_commando():
     commando = _commando
     _commando = None
     return commando
+
+
+def neem_noodreset():
+    """True als er via MQTT een reset binnenkwam (en wist die melding).
+    hulp.py zet dit om in NoodReset: de doos gaat dan op elk moment terug naar inactief."""
+    global _noodreset
+    reset = _noodreset
+    _noodreset = False
+    return reset
 
 
 def bijhouden(herverbinden=False):

@@ -4,7 +4,7 @@
 import time
 from instellingen import *
 from hardware import BUZZER, TOETSEN, RIJ_PINNEN, KOL_PINNEN, REF, SPELER, STATUS, matrix
-from communicatie import bijhouden, neem_commando
+from communicatie import bijhouden, neem_commando, neem_noodreset
 
 
 # ---------- Keypad ----------
@@ -25,6 +25,8 @@ def wacht_toets():
     Komt er intussen een commando via MQTT binnen, dan wordt die code teruggegeven (bv. "*1234#")."""
     while True:
         bijhouden(herverbinden=True)
+        if neem_noodreset():
+            raise NoodReset("mqtt")
         commando = neem_commando()
         if commando:
             return commando
@@ -72,7 +74,7 @@ def volg_reset(toets):
         _reset_invoer = ""
         if code == CODE_NOODRESET:
             print("Geheime resetcode: terug naar inactief")
-            raise NoodReset()
+            raise NoodReset("keypad")
         return True
     if len(_reset_invoer) < len(CODE_NOODRESET) - 1:
         _reset_invoer += toets
@@ -101,15 +103,19 @@ def nieuwe_toets():
 
 def controleer_reset():
     """Regelmatig oproepen in de lussen van de puzzels die het keypad niet zelf gebruiken:
-    kijkt stil (zonder klik) of de geheime resetcode ingetikt wordt."""
+    kijkt stil (zonder klik) of de geheime resetcode ingetikt wordt, en of er via MQTT een
+    reset binnenkwam. Op de Pico worden hier ook de MQTT-berichten opgehaald."""
+    bijhouden()
+    if neem_noodreset():
+        raise NoodReset("mqtt")
     if CODE_NOODRESET:
         nieuwe_toets()
 
 
 def wacht_ms(ms):
-    """Zoals time.sleep_ms(), maar blijft intussen letten op de geheime resetcode.
+    """Zoals time.sleep_ms(), maar blijft intussen letten op een reset (keypad of MQTT).
     Gebruik dit in de puzzels in plaats van time.sleep_ms()."""
-    if not CODE_NOODRESET or ms <= 10:
+    if ms <= 10:
         controleer_reset()
         time.sleep_ms(ms)
         return

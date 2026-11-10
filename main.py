@@ -10,7 +10,7 @@
 #    *0000#  terug naar inactief (vanaf het eindscherm)
 #    *7777#  testmenu: één puzzel apart spelen
 #    CODE_NOODRESET (geheim, zie instellingen.py): op ELK moment terug naar inactief,
-#            ook midden in een puzzel of het testmenu
+#            ook midden in een puzzel of het testmenu (via MQTT: Commando/Reset)
 #  Na elke puzzel op # drukken voor de volgende.
 #
 #  Draait op de Raspberry Pi 4B (python3 main.py) en als simulatie op een Pico W in Wokwi.
@@ -140,9 +140,10 @@ def eindscherm():
     lees_code(titel, (CODE_RESET,))
 
 
-def noodreset():
-    """De geheime resetcode (CODE_NOODRESET) is ingetikt, ergens in het spel: alles stoppen.
-    Daarna gaat de lus in main() verder bij inactief."""
+def noodreset(bron):
+    """Reset op een willekeurig moment: de geheime resetcode (CODE_NOODRESET) op het keypad
+    of Commando/Reset via MQTT. Alles stoppen; daarna gaat de lus in main() verder bij inactief."""
+    print("Reset via", bron, "- terug naar inactief")
     alles_uit()
     lcd.toon(0, "*** RESET ***")
     lcd.toon(1, "Terug naar start")
@@ -150,6 +151,7 @@ def noodreset():
     speel(GELUID_MODUS, VOLUME_ZACHT)
     wacht_keypad_los()          # de # van de code loslaten, anders telt hij in het volgende scherm
     time.sleep_ms(1200)
+    communicatie.neem_noodreset()   # een reset die intussen nog binnenkwam, is al gebeurd
 
 
 def main():
@@ -175,8 +177,8 @@ def main():
             else:
                 speel_spel()
                 eindscherm()
-        except NoodReset:
-            noodreset()
+        except NoodReset as e:
+            noodreset(e)
 
 
 def afsluiten():

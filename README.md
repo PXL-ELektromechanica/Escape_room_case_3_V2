@@ -25,7 +25,7 @@ Dezelfde code draait op:
 | `*7777#` | testmenu: één puzzel apart spelen                      |
 | geheim   | `CODE_NOODRESET`: op elk moment terug naar inactief    |
 
-**Geheime resetcode:** met `CODE_NOODRESET` (in `instellingen.py`) zet de spelleiding de doos op elk moment terug naar inactief: midden in een puzzel, op een tussenscherm, in het testmenu of op het eindscherm. Tijdens de puzzels wordt het keypad daarvoor stil in de gaten gehouden (geen klik, niets op de LCD). Na een `*` moet de code binnen 5 s per toets af zijn (`CODE_NOODRESET_MS`), anders vervalt hij. In puzzel 3 (simulatie) tellen de cijfers na een `*` niet als weerstand. Via MQTT verschijnt dan `Event` = `noodreset`.
+**Geheime resetcode:** met `CODE_NOODRESET` (in `instellingen.py`) zet de spelleiding de doos op elk moment terug naar inactief: midden in een puzzel, op een tussenscherm, in het testmenu of op het eindscherm. Tijdens de puzzels wordt het keypad daarvoor stil in de gaten gehouden (geen klik, niets op de LCD). Na een `*` moet de code binnen 5 s per toets af zijn (`CODE_NOODRESET_MS`), anders vervalt hij. In puzzel 3 (simulatie) tellen de cijfers na een `*` niet als weerstand. Hetzelfde kan op afstand met `Commando/Reset` via MQTT (zie hieronder). Na een reset stuurt de box `Event` = `noodreset`.
 
 Alle codes en instellingen staan in `instellingen.py`.
 
@@ -96,10 +96,10 @@ Metrics van het device `Puzzels`:
 | ---------------- | ------- | -------------------------------------------------------- |
 | `Status`         | String  | inactief, puzzel1, puzzel2, puzzel3, opgelost, test      |
 | `Modus`          | String  | LOKAAL of PLC                                            |
-| `Event`          | String  | puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost     |
+| `Event`          | String  | puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost, noodreset |
 | `Code`           | String  | code van puzzel 3 (als `MQTT_STUUR_CODE = True`)         |
 | `Commando/Start` | Boolean | `true` sturen via DCMD = `*1234#`                        |
-| `Commando/Reset` | Boolean | `true` sturen via DCMD = `*0000#`                        |
+| `Commando/Reset` | Boolean | `true` via DCMD = op elk moment terug naar inactief (ook midden in een puzzel) |
 | `Commando`       | String  | `start`, `reset` of `status` via DCMD                    |
 
 De box volgt ook de `Status` van de andere boxen in dezelfde groep (DBIRTH/DDATA/NDEATH).
@@ -109,6 +109,12 @@ Tip: abonneer je op `spBv1.0/PXL_EscapeRoom/#` om alles te zien.
 
 ```json
 { "metrics": [{ "name": "Commando/Start", "datatype": 11, "booleanValue": true }] }
+```
+
+**Op elk moment resetten naar inactief** (DCMD, zelfde topic):
+
+```json
+{ "metrics": [{ "name": "Commando/Reset", "datatype": 11, "booleanValue": true }] }
 ```
 
 **Rebirth vragen** (NCMD):
