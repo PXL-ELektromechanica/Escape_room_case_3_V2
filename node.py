@@ -33,7 +33,8 @@ class SparkplugNode:
 
     def __init__(self, toestand, op_commando, op_andere_box):
         """toestand():                 dict metric-naam -> tekst met de huidige spelwaarden (voor DBIRTH)
-        op_commando(naam):             "start" of "reset" ontvangen via DCMD
+        op_commando(naam, afzender):   "start" of "reset" ontvangen via DCMD; afzender = waarde van
+                                       de metric "Afzender" ("" als die ontbreekt, bv. bij de PLC)
         op_andere_box(box, status):    status van een andere box in de groep"""
         self.toestand = toestand
         self.op_commando = op_commando
@@ -174,16 +175,21 @@ class SparkplugNode:
     # --------------------------------------------------------
 
     def _handle_device_command(self, inbound):
+        # Wie stuurt het commando? Een andere box zet zijn naam in de metric "Afzender".
+        afzender = ""
         for metric in inbound.metrics:
-            print("MQTT: tag " + metric.name)
+            if metric.name == "Afzender":
+                afzender = metric.string_value.strip()
+        for metric in inbound.metrics:
+            print("MQTT: tag " + metric.name + (" (afzender: %s)" % (afzender or "-")))
             if metric.name in COMMANDO_METRICS and metric.boolean_value:
-                self.op_commando(COMMANDO_METRICS[metric.name])
+                self.op_commando(COMMANDO_METRICS[metric.name], afzender)
             elif metric.name == "Commando":
                 commando = metric.string_value.strip().lower()
                 if commando == "status":
                     self.publish_births()
                 else:
-                    self.op_commando(commando)
+                    self.op_commando(commando, afzender)
 
     def _handle_node_command(self, inbound):
         for metric in inbound.metrics:
@@ -234,6 +240,20 @@ class SparkplugNode:
             addMetric(payload, "Commando", None, MetricDataType.String, "", nu)
 
             self._publish(self._topic("DBIRTH", device=True), payload)
+
+    def stuur_commando(self, box, commando_metric):
+        """Stuur een DCMD naar een andere box, bv. stuur_commando("box3", "Commando/Start").
+        Met de metric "Afzender" = deze box, zodat de andere box weet dat het geen PLC is."""
+        if not self.connected.is_set():
+            return False
+        with self.lock:
+            nu = _nu_ms()
+            payload = sparkplug_b_pb2.Payload()
+            payload.timestamp = nu
+            addMetric(payload, commando_metric, None, MetricDataType.Boolean, True, nu)
+            addMetric(payload, "Afzender", None, MetricDataType.String, config.NODE_NAME, nu)
+            self._publish(self._topic("DCMD", device=True, node=box), payload)
+        return True
 
     def publiceer(self, waarden):
         """Stuur een DDATA met String-metrics, bv. {"Status": "puzzel1"}."""

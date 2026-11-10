@@ -131,6 +131,7 @@ def speel_spel():
     communicatie.meld_status("opgelost")
     if MQTT_STUUR_CODE:
         communicatie.publiceer("code", P3_CODE)
+    communicatie.start_volgende_box()          # VOLGENDE_BOX in instellingen.py
     wacht_ms(2500)            # intussen werken de codes (bv. *0000#) ook
 
 

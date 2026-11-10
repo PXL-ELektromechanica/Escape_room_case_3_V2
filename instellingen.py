@@ -33,6 +33,9 @@ MQTT_WACHTWOORD = ""
 MQTT_KEEPALIVE = 30                 # seconden; de broker stuurt de NDEATH als de box zo lang zwijgt (x1,5)
 MQTT_HERVERBIND_MS = 60000          # Pico: zo vaak opnieuw verbinden als de verbinding weg is (de Pi doet dit vanzelf)
 MQTT_STUUR_CODE = True              # na puzzel 3 de code doorsturen naar de andere boxen
+VOLGENDE_BOX = "box3"               # na puzzel 3 deze box starten (Commando/Start); "" = niemand
+# Op LOKAAL voert de box geen commando's van de PLC uit, wel van andere boxen. Een andere box zet
+# zijn naam in de metric "Afzender"; zonder afzender (of "PLC") komt het commando van de PLC.
 
 # Sparkplug B: topics zijn spBv1.0/<SPB_GROEP>/<type>/<BOX_ID>[/<SPB_DEVICE>]
 SPB_GROEP = "PXL_EscapeRoom"        # zelfde groep voor alle boxen; maak dit uniek op een publieke broker

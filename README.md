@@ -101,22 +101,47 @@ Metrics van het device `Puzzels`:
 | ---------------- | ------- | -------------------------------------------------------- |
 | `Status`         | String  | inactief, puzzel1, puzzel2, puzzel3, opgelost, test      |
 | `Modus`          | String  | LOKAAL of PLC                                            |
-| `Event`          | String  | puzzelN_opgelost (ook na `*8888#`), reset                |
+| `Event`          | String  | puzzelN_opgelost (ook na `*8888#`), reset, commando_geweigerd |
 | `Code`           | String  | code van puzzel 3 (als `MQTT_STUUR_CODE = True`)         |
 | `Commando/Start` | Boolean | `true` sturen via DCMD = `*1234#`                        |
 | `Commando/Reset` | Boolean | `true` via DCMD = op elk moment terug naar inactief (ook midden in een puzzel) |
 | `Commando`       | String  | `start`, `reset` of `status` via DCMD                    |
+| `Afzender`       | String  | in een DCMD: wie het commando stuurt (zie hieronder)     |
 
 De box volgt ook de `Status` van de andere boxen in dezelfde groep (DBIRTH/DDATA/NDEATH).
 Tip: abonneer je op `spBv1.0/PXL_EscapeRoom/#` om alles te zien.
 
-**Spel starten op afstand** (DCMD):
+### LOKAAL of PLC: wie mag commando's sturen?
+
+Elk commando (DCMD) kan een metric `Afzender` hebben. Andere boxen zetten daar hun naam in (bv. `"box3"`).
+Een commando **zonder** `Afzender`, of met `"PLC"`, komt van de **PLC**.
+
+| Modus van de box (`*9999#`) | Commando van de PLC              | Commando van een andere box |
+| --------------------------- | -------------------------------- | --------------------------- |
+| **LOKAAL**                  | geweigerd (`Event` = `commando_geweigerd`) | uitgevoerd          |
+| **PLC**                     | uitgevoerd                       | uitgevoerd                  |
+
+`Commando` = `status` en de NCMD-rebirth werken altijd: die veranderen niets aan het spel.
+
+**Box starten na het oplossen:** na puzzel 3 stuurt de box `Commando/Start` (met `Afzender` = zijn eigen naam)
+naar `VOLGENDE_BOX` in `instellingen.py` (standaard `box3`; `""` = niemand). Die box start dan ook als hij op LOKAAL staat.
+
+**Spel starten op afstand** (DCMD) als PLC (werkt alleen in de modus PLC):
 
 ```json
 { "metrics": [{ "name": "Commando/Start", "datatype": 11, "booleanValue": true }] }
 ```
 
-**Op elk moment resetten naar inactief** (DCMD, zelfde topic):
+Als andere box (werkt ook op LOKAAL), bv. vanuit MQTTX om dat te testen:
+
+```json
+{ "metrics": [
+  { "name": "Commando/Start", "datatype": 11, "booleanValue": true },
+  { "name": "Afzender", "datatype": 12, "stringValue": "box3" }
+] }
+```
+
+**Op elk moment resetten naar inactief** (DCMD, zelfde topic; voeg op LOKAAL ook `Afzender` toe):
 
 ```json
 { "metrics": [{ "name": "Commando/Reset", "datatype": 11, "booleanValue": true }] }

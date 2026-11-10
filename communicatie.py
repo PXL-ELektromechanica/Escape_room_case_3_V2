@@ -13,15 +13,22 @@
 #      spBv1.0/<groep>/DDATA/<box>/<dev>    bij een wijziging:
 #        Status  (String)  inactief, puzzel1, puzzel2, puzzel3, opgelost, test
 #        Modus   (String)  LOKAAL of PLC
-#        Event   (String)  puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost (ook na *8888#), reset
+#        Event   (String)  puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost (ook na *8888#), reset,
+#                          commando_geweigerd (PLC-commando terwijl de box op LOKAAL staat)
 #        Code    (String)  de code van puzzel 3 (als MQTT_STUUR_CODE = True)
 #      spBv1.0/<groep>/NDEATH/<box>         automatisch (last will) als de box wegvalt
+#      spBv1.0/<groep>/DCMD/<VOLGENDE_BOX>/<dev>  na puzzel 3: Commando/Start + Afzender = deze box
 #    Deze box luistert naar:
 #      spBv1.0/<groep>/DCMD/<box>/<dev>:
 #        Commando/Start (Boolean true) = zelfde als *1234# (alleen als de box inactief is)
 #        Commando/Reset (Boolean true) = op ELK moment terug naar inactief, ook midden in een puzzel
 #                                        (zoals *0000# / CODE_RESET op het keypad)
 #        Commando       (String)       "start", "reset" of "status"
+#        Afzender       (String)       wie het stuurt: de naam van een andere box (bv. "box3"),
+#                                      of "PLC" / leeg = de PLC
+#      Modus LOKAAL: start en reset van de PLC worden GEWEIGERD; die van andere boxen worden uitgevoerd.
+#      Modus PLC:    start en reset worden altijd uitgevoerd.
+#      ("status" en de NCMD-rebirth werken altijd: die veranderen niets aan het spel.)
 #      spBv1.0/<groep>/NCMD/<box>:
 #        Node Control/Rebirth (Boolean true) = stuur NBIRTH en DBIRTH opnieuw
 #      DBIRTH, DDATA en NDEATH van de andere boxen in de groep (zie andere_boxen)
@@ -51,9 +58,26 @@ def _toestand():
     return {METRICS[k]: str(v) for k, v in _bewaard.items()}
 
 
-def _op_commando(naam):
-    """Wordt opgeroepen door de node bij een DCMD: start of reset."""
+def van_plc(afzender):
+    """Een commando zonder afzender, of met afzender "PLC", komt van de PLC."""
+    return not afzender or afzender.strip().upper() == "PLC"
+
+
+def commando_toegestaan(afzender):
+    """Op LOKAAL voert de box geen commando's van de PLC uit, wel die van andere boxen."""
+    return _bewaard.get("modus") != "LOKAAL" or not van_plc(afzender)
+
+
+def _op_commando(naam, afzender=""):
+    """Wordt opgeroepen door de node bij een DCMD: start of reset, met de afzender."""
     global _commando, _reset_gevraagd
+    if naam not in ("start", "reset"):
+        return
+    if not commando_toegestaan(afzender):
+        print("MQTT: commando '%s' van de PLC geweigerd: de box staat op LOKAAL" % naam)
+        publiceer("event", "commando_geweigerd")
+        return
+    print("MQTT: commando '%s' van %s" % (naam, afzender or "PLC"))
     if naam == "reset":
         _reset_gevraagd = True
     elif naam in COMMANDO_CODES:
@@ -110,6 +134,15 @@ def neem_commando():
     commando = _commando
     _commando = None
     return commando
+
+
+def start_volgende_box():
+    """Na puzzel 3: stuur Commando/Start naar VOLGENDE_BOX (als die ingesteld is)."""
+    if not VOLGENDE_BOX or _node is None:
+        return False
+    gelukt = _node.stuur_commando(VOLGENDE_BOX, "Commando/Start")
+    print("MQTT: start gestuurd naar", VOLGENDE_BOX if gelukt else VOLGENDE_BOX + " mislukt (offline)")
+    return gelukt
 
 
 def neem_reset():

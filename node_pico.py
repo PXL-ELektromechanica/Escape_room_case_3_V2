@@ -166,6 +166,15 @@ class SparkplugNode:
         metrics.append(_metric("Commando", STRING, "", nu))
         self._stuur(_topic("DBIRTH", True), {"timestamp": str(nu), "metrics": metrics})
 
+    def stuur_commando(self, box, commando_metric):
+        """Stuur een DCMD naar een andere box, met "Afzender" = deze box (zie node.py)."""
+        if self._client is None:
+            return False
+        nu = _nu_ms()
+        metrics = [_metric(commando_metric, BOOLEAN, True, nu), _metric("Afzender", STRING, BOX_ID, nu)]
+        self._stuur(_topic("DCMD", True, node=box), {"timestamp": str(nu), "metrics": metrics}, seq=False)
+        return True
+
     def publiceer(self, waarden):
         nu = _nu_ms()
         metrics = [_metric(n, STRING, w, nu) for n, w in waarden.items()]
@@ -186,6 +195,10 @@ class SparkplugNode:
         except ValueError:
             print("MQTT: ongeldige JSON op", topic)
             return
+        afzender = ""                         # andere boxen zetten hun naam in "Afzender"
+        for m in data.get("metrics", []):
+            if m.get("name") == "Afzender":
+                afzender = str(m.get("stringValue", "")).strip()
         for m in data.get("metrics", []):
             naam = m.get("name")
             if box != BOX_ID:
@@ -194,13 +207,13 @@ class SparkplugNode:
             elif soort == "DCMD":
                 print("MQTT: tag", naam)
                 if naam in COMMANDO_METRICS and m.get("booleanValue"):
-                    self.op_commando(COMMANDO_METRICS[naam])
+                    self.op_commando(COMMANDO_METRICS[naam], afzender)
                 elif naam == "Commando":
                     commando = str(m.get("stringValue", "")).strip().lower()
                     if commando == "status":
                         self.publish_births()
                     else:
-                        self.op_commando(commando)
+                        self.op_commando(commando, afzender)
             elif soort == "NCMD" and m.get("booleanValue") and naam in (
                     "Node Control/Rebirth", "Node Control/Next Server", "Node Control/Reboot"):
                 self.publish_births()
