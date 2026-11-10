@@ -9,7 +9,7 @@
 #    *9999#  wisselen tussen LOKAAL en PLC (wordt onthouden, ook na een herstart)
 #    *0000#  OP ELK MOMENT terug naar inactief, ook midden in een puzzel (via MQTT: Commando/Reset)
 #    *7777#  OP ELK MOMENT naar het testmenu: één puzzel apart spelen (# = terug)
-#    *8888#  TIJDENS EEN PUZZEL: die puzzel overslaan
+#    *8888#  TIJDENS EEN PUZZEL: telt als opgelost, meteen door naar de volgende puzzel
 #  Bij het intikken toont de LCD een blokje per cijfer; de code zelf blijft verborgen.
 #  Na elke puzzel op # drukken voor de volgende.
 #
@@ -91,41 +91,42 @@ def tussenscherm(klaar, volgende):
 
 
 def speel_een_puzzel(nr):
-    """Start puzzel nr. Met CODE_OVERSLAAN wordt hij overgeslagen.
-    Geeft True terug als hij opgelost is, False als hij overgeslagen is."""
+    """Start puzzel nr. Met CODE_OVERSLAAN telt hij meteen als opgelost.
+    Geeft False terug als hij gewoon opgelost is, True als hij met de code overgeslagen is
+    (dan gaat het spel meteen door naar de volgende puzzel, zonder tussenscherm)."""
     in_puzzel(True)
     try:
         PUZZELS[nr - 1].start()
-        return True
+        return False
     except PuzzelOverslaan:
-        print("Puzzel", nr, "overgeslagen")
+        print("Puzzel", nr, "overgeslagen: telt als opgelost")
         alles_uit()
         lcd.toon(0, "Puzzel %d" % nr)
-        lcd.toon(1, "overgeslagen")
+        lcd.toon(1, "opgelost")
         wacht_keypad_los()
-        time.sleep_ms(1500)
-        return False
+        time.sleep_ms(1200)
+        return True
     finally:
         in_puzzel(False)
 
 
 def speel_puzzel(nr):
-    """Speel één puzzel van het spel en meld het via MQTT."""
+    """Speel één puzzel van het spel en meld het via MQTT (ook overslaan telt als opgelost).
+    Geeft True terug als hij overgeslagen is."""
     communicatie.meld_status("puzzel%d" % nr)
-    if speel_een_puzzel(nr):
-        communicatie.publiceer("event", "puzzel%d_opgelost" % nr)
-    else:
-        communicatie.publiceer("event", "puzzel%d_overgeslagen" % nr)
+    overgeslagen = speel_een_puzzel(nr)
+    communicatie.publiceer("event", "puzzel%d_opgelost" % nr)
+    return overgeslagen
 
 
 def speel_spel():
-    """Het volledige spel: puzzel 1, 2 en 3 na elkaar."""
+    """Het volledige spel: puzzel 1, 2 en 3 na elkaar.
+    Na een opgeloste puzzel wacht de doos op #; na *8888# gaat hij meteen door."""
     nieuwe_seed()
-    speel_puzzel(1)
-    tussenscherm(1, 2)
-    speel_puzzel(2)
-    tussenscherm(2, 3)
-    speel_puzzel(3)
+    for nr in range(1, len(PUZZELS) + 1):
+        overgeslagen = speel_puzzel(nr)
+        if nr < len(PUZZELS) and not overgeslagen:
+            tussenscherm(nr, nr + 1)
 
     communicatie.meld_status("opgelost")
     if MQTT_STUUR_CODE:
@@ -135,8 +136,8 @@ def speel_spel():
 
 def testmenu():
     """Eén puzzel apart spelen. Toets 1-3 = puzzel, # = terug naar inactief.
-    De codes werken ook hier (bv. *8888# slaat de testpuzzel over, *0000# = reset).
-    In het testmenu worden geen events of codes via MQTT verstuurd."""
+    De codes werken ook hier: *8888# telt de testpuzzel als opgelost en start de volgende,
+    *0000# = reset. In het testmenu worden geen events of codes via MQTT verstuurd."""
     communicatie.meld_status("test")
     while True:
         try:
@@ -149,9 +150,14 @@ def testmenu():
             if toets == "#":
                 return
             if toets in ("1", "2", "3"):
-                print("Testmenu: puzzel", toets)
+                nr = int(toets)
                 nieuwe_seed()
-                speel_een_puzzel(int(toets))
+                while True:
+                    print("Testmenu: puzzel", nr)
+                    if speel_een_puzzel(nr) and nr < len(PUZZELS):
+                        nr += 1                 # overgeslagen: meteen de volgende puzzel
+                        continue
+                    break
                 wacht_ms(1500)
                 lcd.toon(0, "Test klaar")
                 lcd.toon(1, "# = testmenu")

@@ -23,14 +23,14 @@ Dezelfde code draait op:
 | `*9999#` | inactief                 | wisselen tussen LOKAAL en PLC (onthouden in modus.txt) |
 | `*0000#` | **overal**               | terug naar inactief, ook midden in een puzzel          |
 | `*7777#` | **overal**               | naar het testmenu (`1`-`3` = puzzel, `#` = terug)      |
-| `*8888#` | **tijdens een puzzel**   | deze puzzel overslaan (ook in het testmenu)            |
+| `*8888#` | **tijdens een puzzel**   | puzzel telt als opgelost, meteen naar de volgende      |
 
 Zodra je `*` drukt, toont de tweede LCD-regel `Code: ` met een **blokje per cijfer**: de code zelf blijft verborgen.
 Dat werkt overal, ook midden in een puzzel; de puzzeltekst komt terug zodra de code af is.
 Een code vervalt als er 8 s geen toets meer komt (`CODE_TIMEOUT_MS`). In puzzel 3 (simulatie) tellen de cijfers na een `*` niet als weerstand.
 Toetsen die je indrukt terwijl een melodie speelt, worden niet gelezen: tik de code dan opnieuw.
 
-Via MQTT: `Commando/Reset` doet hetzelfde als `*0000#` (zie hieronder). De box stuurt `Event` = `reset` na een reset en `puzzelN_overgeslagen` na `*8888#`.
+Via MQTT: `Commando/Reset` doet hetzelfde als `*0000#` (zie hieronder). De box stuurt `Event` = `reset` na een reset. Na `*8888#` stuurt hij `puzzelN_opgelost`, net als bij een gewoon opgeloste puzzel, en start hij meteen de volgende puzzel (zonder `#` op het tussenscherm; ook in het testmenu). Na puzzel 3 volgt het eindscherm.
 
 Alle codes en instellingen staan in `instellingen.py`.
 
@@ -101,7 +101,7 @@ Metrics van het device `Puzzels`:
 | ---------------- | ------- | -------------------------------------------------------- |
 | `Status`         | String  | inactief, puzzel1, puzzel2, puzzel3, opgelost, test      |
 | `Modus`          | String  | LOKAAL of PLC                                            |
-| `Event`          | String  | puzzelN_opgelost, puzzelN_overgeslagen, reset            |
+| `Event`          | String  | puzzelN_opgelost (ook na `*8888#`), reset                |
 | `Code`           | String  | code van puzzel 3 (als `MQTT_STUUR_CODE = True`)         |
 | `Commando/Start` | Boolean | `true` sturen via DCMD = `*1234#`                        |
 | `Commando/Reset` | Boolean | `true` via DCMD = op elk moment terug naar inactief (ook midden in een puzzel) |

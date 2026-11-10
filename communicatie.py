@@ -13,7 +13,7 @@
 #      spBv1.0/<groep>/DDATA/<box>/<dev>    bij een wijziging:
 #        Status  (String)  inactief, puzzel1, puzzel2, puzzel3, opgelost, test
 #        Modus   (String)  LOKAAL of PLC
-#        Event   (String)  puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost, puzzelN_overgeslagen (na *8888#), reset
+#        Event   (String)  puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost (ook na *8888#), reset
 #        Code    (String)  de code van puzzel 3 (als MQTT_STUUR_CODE = True)
 #      spBv1.0/<groep>/NDEATH/<box>         automatisch (last will) als de box wegvalt
 #    Deze box luistert naar:
