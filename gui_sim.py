@@ -14,6 +14,7 @@ import tkinter as tk
 
 from instellingen import *
 import pi_hw
+import sim_geluid
 import hardware
 import communicatie
 
@@ -138,9 +139,18 @@ class Venster:
         self.led_ref = self._led(p, "Referentie")
         self.led_speler = self._led(p, "Speler")
         self.led_status = self._led(p, "Status", 24)
-        self.buzzer = tk.Label(p, text="", width=14, bg=KLEUR["paneel"], fg=KLEUR["tekst"],
+        self.geluid = tk.BooleanVar(value=sim_geluid.AAN)
+        knop = tk.Checkbutton(p, text="Geluid", variable=self.geluid,
+                              command=lambda: sim_geluid.aan(self.geluid.get()),
+                              bg=KLEUR["paneel"], fg=KLEUR["tekst"], selectcolor=KLEUR["knop"],
+                              activebackground=KLEUR["paneel"], activeforeground=KLEUR["tekst"],
+                              font=("Segoe UI", 10))
+        if not sim_geluid.beschikbaar():
+            knop.configure(state="disabled", text="Geluid (alleen Windows)")
+        knop.pack(side="right", padx=(4, 8))
+        self.buzzer = tk.Label(p, text="", width=12, bg=KLEUR["paneel"], fg=KLEUR["tekst"],
                                font=("Segoe UI", 11, "bold"))
-        self.buzzer.pack(side="right", padx=8)
+        self.buzzer.pack(side="right", padx=4)
 
     def _maak_keypad(self, ouder):
         p = self._paneel(ouder, "Keypad")
@@ -212,6 +222,7 @@ class Venster:
     # ---------- uitvoer ----------
     def ververs(self):
         lcd = "\n".join(r if r is not None else " " * 16 for r in hardware.lcd.cache)
+        lcd = lcd.replace("\xff", "█")      # verborgen cijfer van een code: vol blokje zoals op de LCD
         if lcd != self._lcd_tekst:
             self._lcd_tekst = lcd
             self.lcd.configure(text=lcd)
@@ -241,7 +252,8 @@ class Venster:
                 mqtt += "   |   andere boxen: " + andere
         else:
             mqtt = "MQTT uit (MQTT_AAN = False)"
-        self.status.configure(text=mqtt + "\nToetsenbord: 0-9 * # = keypad, spatie = drukknop")
+        self.status.configure(text=mqtt + "\nToetsenbord: 0-9 * # = keypad, spatie = drukknop"
+                                          "   |   *0000# reset, *7777# testmenu, *8888# puzzel overslaan")
 
         self.root.after(VERVERS_MS, self.ververs)
 

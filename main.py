@@ -7,10 +7,10 @@
 #  Codes op het keypad (altijd beginnen met * en afsluiten met #):
 #    *1234#  doos actief zetten, het spel start
 #    *9999#  wisselen tussen LOKAAL en PLC (wordt onthouden, ook na een herstart)
-#    *0000#  terug naar inactief (vanaf het eindscherm)
-#    *7777#  testmenu: één puzzel apart spelen
-#    CODE_NOODRESET (geheim, zie instellingen.py): op ELK moment terug naar inactief,
-#            ook midden in een puzzel of het testmenu (via MQTT: Commando/Reset)
+#    *0000#  OP ELK MOMENT terug naar inactief, ook midden in een puzzel (via MQTT: Commando/Reset)
+#    *7777#  OP ELK MOMENT naar het testmenu: één puzzel apart spelen (# = terug)
+#    *8888#  TIJDENS EEN PUZZEL: die puzzel overslaan
+#  Bij het intikken toont de LCD een blokje per cijfer; de code zelf blijft verborgen.
 #  Na elke puzzel op # drukken voor de volgende.
 #
 #  Draait op de Raspberry Pi 4B (python3 main.py) en als simulatie op een Pico W in Wokwi.
@@ -21,6 +21,7 @@
 #    hardware.py      aanmaken van pinnen en apparaten (Pi 4B of Pico)
 #    pi_hw.py         Pi 4B: Pin/PWM/I2C/SPI via RPi.GPIO, smbus2, spidev (+ simulatie op Windows)
 #    gui_sim.py       simulatievenster (tkinter) als er geen Pi-hardware is
+#    sim_geluid.py    buzzergeluid in de simulatie (Windows)
 #    compat.py        Pi 4B: time.sleep_ms, ticks_ms, ... zoals in MicroPython
 #    hulp.py          keypad, geluid, leds, matrix
 #    codes.py         code intikken, modus LOKAAL/PLC
@@ -36,7 +37,8 @@ import random
 from instellingen import *
 import hardware
 from hardware import lcd, matrix
-from hulp import wacht_toets, wacht_op_toets, speel, vul, alles_uit, NoodReset, wacht_keypad_los
+from hulp import (wacht_toets, wacht_op_toets, speel, vul, alles_uit, wacht_keypad_los,
+                  wacht_ms, code_toets, code_vergeten, in_puzzel, Reset, NaarTestmenu, PuzzelOverslaan)
 from codes import lees_code, laad_modus, wissel_modus
 import communicatie
 import puzzel1
@@ -82,17 +84,38 @@ def start_communicatie():
 
 
 def tussenscherm(klaar, volgende):
-    """Na een puzzel: wacht op # voor de volgende."""
+    """Na een puzzel: wacht op # voor de volgende (intussen werken de codes ook)."""
     lcd.toon(0, "Puzzel %d klaar" % klaar)
     lcd.toon(1, "# voor puzzel %d" % volgende)
     wacht_op_toets("#")
 
 
+def speel_een_puzzel(nr):
+    """Start puzzel nr. Met CODE_OVERSLAAN wordt hij overgeslagen.
+    Geeft True terug als hij opgelost is, False als hij overgeslagen is."""
+    in_puzzel(True)
+    try:
+        PUZZELS[nr - 1].start()
+        return True
+    except PuzzelOverslaan:
+        print("Puzzel", nr, "overgeslagen")
+        alles_uit()
+        lcd.toon(0, "Puzzel %d" % nr)
+        lcd.toon(1, "overgeslagen")
+        wacht_keypad_los()
+        time.sleep_ms(1500)
+        return False
+    finally:
+        in_puzzel(False)
+
+
 def speel_puzzel(nr):
     """Speel één puzzel van het spel en meld het via MQTT."""
     communicatie.meld_status("puzzel%d" % nr)
-    PUZZELS[nr - 1].start()
-    communicatie.publiceer("event", "puzzel%d_opgelost" % nr)
+    if speel_een_puzzel(nr):
+        communicatie.publiceer("event", "puzzel%d_opgelost" % nr)
+    else:
+        communicatie.publiceer("event", "puzzel%d_overgeslagen" % nr)
 
 
 def speel_spel():
@@ -107,32 +130,38 @@ def speel_spel():
     communicatie.meld_status("opgelost")
     if MQTT_STUUR_CODE:
         communicatie.publiceer("code", P3_CODE)
-    time.sleep_ms(2500)
+    wacht_ms(2500)            # intussen werken de codes (bv. *0000#) ook
 
 
 def testmenu():
-    """Eén puzzel apart spelen. Toets 1-3 = puzzel, * = terug naar inactief.
+    """Eén puzzel apart spelen. Toets 1-3 = puzzel, # = terug naar inactief.
+    De codes werken ook hier (bv. *8888# slaat de testpuzzel over, *0000# = reset).
     In het testmenu worden geen events of codes via MQTT verstuurd."""
     communicatie.meld_status("test")
     while True:
-        alles_uit()
-        lcd.toon(0, "TEST: kies 1-3")
-        lcd.toon(1, "* = terug")
-        toets = wacht_toets()
-        if toets == "*":
-            return
-        if toets in ("1", "2", "3"):
-            print("Testmenu: puzzel", toets)
-            nieuwe_seed()
-            PUZZELS[int(toets) - 1].start()
-            time.sleep_ms(1500)
-            lcd.toon(0, "Test klaar")
-            lcd.toon(1, "# = testmenu")
-            wacht_op_toets("#")
+        try:
+            alles_uit()
+            lcd.toon(0, "TEST: kies 1-3")
+            lcd.toon(1, "# = terug")
+            toets = wacht_toets()
+            if len(toets) > 1 or code_toets(toets) is not None:
+                continue                        # MQTT-commando of een code in opbouw
+            if toets == "#":
+                return
+            if toets in ("1", "2", "3"):
+                print("Testmenu: puzzel", toets)
+                nieuwe_seed()
+                speel_een_puzzel(int(toets))
+                wacht_ms(1500)
+                lcd.toon(0, "Test klaar")
+                lcd.toon(1, "# = testmenu")
+                wacht_op_toets("#")
+        except NaarTestmenu:
+            communicatie.meld_status("test")    # *7777# in het testmenu: opnieuw kiezen
 
 
 def eindscherm():
-    """Toont de code; alleen *0000# brengt de doos terug naar inactief."""
+    """Toont de code; *0000# brengt de doos terug naar inactief."""
     titel = "Code: %s" % " ".join(P3_CODE)
     lcd.toon(0, titel)
     lcd.toon(1, "")
@@ -140,18 +169,19 @@ def eindscherm():
     lees_code(titel, (CODE_RESET,))
 
 
-def noodreset(bron):
-    """Reset op een willekeurig moment: de geheime resetcode (CODE_NOODRESET) op het keypad
-    of Commando/Reset via MQTT. Alles stoppen; daarna gaat de lus in main() verder bij inactief."""
+def reset_scherm(bron):
+    """Reset op een willekeurig moment: *0000# op het keypad of Commando/Reset via MQTT.
+    Alles stoppen; daarna gaat de lus in main() verder bij inactief."""
     print("Reset via", bron, "- terug naar inactief")
+    code_vergeten()
     alles_uit()
     lcd.toon(0, "*** RESET ***")
     lcd.toon(1, "Terug naar start")
-    communicatie.publiceer("event", "noodreset")
+    communicatie.publiceer("event", "reset")
     speel(GELUID_MODUS, VOLUME_ZACHT)
     wacht_keypad_los()          # de # van de code loslaten, anders telt hij in het volgende scherm
     time.sleep_ms(1200)
-    communicatie.neem_noodreset()   # een reset die intussen nog binnenkwam, is al gebeurd
+    communicatie.neem_reset()   # een reset die intussen nog binnenkwam, is al gebeurd
 
 
 def main():
@@ -162,8 +192,14 @@ def main():
     communicatie.meld_vast("modus", modus)   # eerst bewaren: zo zit de modus al in de eerste DBIRTH
     start_communicatie()
 
+    naar_test = False
     while True:
         try:
+            if naar_test:                     # *7777# ergens in het spel ingetikt
+                naar_test = False
+                testmenu()
+                continue
+
             # Inactief: wachten op een code (via het keypad of als MQTT-commando)
             alles_uit()
             communicatie.meld_status("inactief")
@@ -177,8 +213,13 @@ def main():
             else:
                 speel_spel()
                 eindscherm()
-        except NoodReset as e:
-            noodreset(e)
+        except Reset as e:
+            reset_scherm(e)
+        except NaarTestmenu:
+            print("Code testmenu: naar het testmenu")
+            code_vergeten()
+            wacht_keypad_los()
+            naar_test = True
 
 
 def afsluiten():
@@ -203,7 +244,7 @@ def simulatievenster_gebruiken():
 if hardware.SIMULATIE and simulatievenster_gebruiken():
     print("Geen Raspberry Pi-hardware gevonden: simulatievenster")
     import gui_sim
-    hardware.lcd.afdrukken = False
+    hardware.lcd_ruw.afdrukken = False
     gui_sim.start(main, afsluiten)          # spel in een thread, venster in de hoofdthread
 else:
     if hardware.SIMULATIE:

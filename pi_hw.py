@@ -21,6 +21,8 @@ except (ImportError, RuntimeError):
 if not SIMULATIE:
     GPIO.setmode(GPIO.BCM)
     GPIO.setwarnings(False)
+else:
+    import sim_geluid          # buzzer hoorbaar via de geluidskaart (Windows)
 
 
 # ---------- Simulatie (alleen zonder Pi) ----------
@@ -142,6 +144,8 @@ class PWM:
             self._pwm.ChangeFrequency(f)
         else:
             _sim.pwm[self.nr] = (self._freq, self._duty)
+            if self.nr == PIN_BUZZER:
+                sim_geluid.zet(self._freq, self._duty)
 
     def duty_u16(self, d=None):
         if d is None:
@@ -151,6 +155,8 @@ class PWM:
             self._pwm.ChangeDutyCycle(max(0.0, min(100.0, d * 100 / 65535)))
         else:
             _sim.pwm[self.nr] = (self._freq, self._duty)
+            if self.nr == PIN_BUZZER:
+                sim_geluid.zet(self._freq, self._duty)
 
 
 class AdsKanaal:
@@ -234,7 +240,7 @@ class SimLCD:
         if self.cache[rij] != tekst:
             self.cache[rij] = tekst
             if self.afdrukken:
-                print("[LCD %d] |%s|" % (rij, tekst))
+                print("[LCD %d] |%s|" % (rij, tekst.replace("\xff", "#")))
 
 
 def opruimen():

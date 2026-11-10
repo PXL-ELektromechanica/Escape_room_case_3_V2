@@ -124,3 +124,39 @@ class Max7219:
             self.cs.value(0)
             self.spi.write(data)
             self.cs.value(1)
+
+
+class LcdMetOverlay:
+    """Laag boven de LCD: een tijdelijke tekst (bv. de code die ingetikt wordt) kan over een
+    regel gezet worden. Wat het spel intussen op die regel zet, wordt onthouden en daarna
+    teruggezet. Zo overschrijven de puzzels de code-invoer niet."""
+
+    def __init__(self, lcd):
+        self._lcd = lcd
+        self._gewenst = [""] * len(lcd.cache)
+        self._overlay_rij = None
+
+    @property
+    def cache(self):
+        return self._lcd.cache
+
+    def toon(self, rij, tekst):
+        if rij >= len(self._gewenst):
+            return
+        self._gewenst[rij] = tekst
+        if rij != self._overlay_rij:
+            self._lcd.toon(rij, tekst)
+
+    def overlay(self, rij, tekst):
+        """Zet tekst over regel rij tot overlay_uit()."""
+        if self._overlay_rij is not None and self._overlay_rij != rij:
+            self.overlay_uit()
+        self._overlay_rij = rij
+        self._lcd.toon(rij, tekst)
+
+    def overlay_uit(self):
+        """Haal de tijdelijke tekst weg en zet terug wat het spel op die regel wil."""
+        rij = self._overlay_rij
+        if rij is not None:
+            self._overlay_rij = None
+            self._lcd.toon(rij, self._gewenst[rij])

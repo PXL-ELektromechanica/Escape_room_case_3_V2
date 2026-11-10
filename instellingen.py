@@ -9,14 +9,14 @@ import sys
 MICROPYTHON = sys.implementation.name == "micropython"   # True = Pico W (Wokwi), False = Raspberry Pi
 
 # ---------- Keypad-codes ----------
-CODE_START = "*1234#"         # doos actief zetten, het spel start
-CODE_MODUS = "*9999#"         # wisselen tussen LOKAAL en PLC
-CODE_RESET = "*0000#"         # terug naar inactief (vanaf het eindscherm)
-CODE_TEST = "*7777#"          # testmenu: één puzzel apart spelen
-CODE_NOODRESET = "*2580#"     # GEHEIM: op elk moment (ook midden in een puzzel) terug naar inactief
-                              # ("" = uit). Verander dit en vertel het alleen aan de spelleiding.
-CODE_NOODRESET_MS = 5000      # na een * moet de resetcode binnen deze tijd (ms) tussen twee toetsen af zijn
+# Op het LCD verschijnt bij het intikken een blokje per cijfer: de code zelf blijft verborgen.
+CODE_START = "*1234#"         # doos actief zetten, het spel start (alleen vanuit inactief)
+CODE_MODUS = "*9999#"         # wisselen tussen LOKAAL en PLC (alleen vanuit inactief)
+CODE_RESET = "*0000#"         # OP ELK MOMENT: terug naar inactief (ook midden in een puzzel)
+CODE_TEST = "*7777#"          # OP ELK MOMENT: naar het testmenu (één puzzel apart spelen)
+CODE_OVERSLAAN = "*8888#"     # TIJDENS EEN PUZZEL: deze puzzel overslaan (telt als klaar)
 CODE_CIJFERS = 4              # aantal cijfers tussen * en #
+CODE_TIMEOUT_MS = 8000        # na een * vervalt de code als er zo lang (ms) geen toets meer komt
 MODUS_BESTAND = "modus.txt"   # hierin onthoudt de doos de keuze LOKAAL/PLC (naast main.py)
 
 # ---------- MQTT met Sparkplug B: communicatie met de andere boxen ----------

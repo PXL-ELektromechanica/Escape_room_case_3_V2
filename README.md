@@ -17,15 +17,20 @@ Dezelfde code draait op:
 
 ## Keypad-codes
 
-| Code     | Wat                                                    |
-| -------- | ------------------------------------------------------ |
-| `*1234#` | doos actief zetten, het spel start                     |
-| `*9999#` | wisselen tussen LOKAAL en PLC (onthouden in modus.txt) |
-| `*0000#` | terug naar inactief (vanaf het eindscherm)             |
-| `*7777#` | testmenu: één puzzel apart spelen                      |
-| geheim   | `CODE_NOODRESET`: op elk moment terug naar inactief    |
+| Code     | Waar                     | Wat                                                    |
+| -------- | ------------------------ | ------------------------------------------------------ |
+| `*1234#` | inactief                 | doos actief zetten, het spel start                     |
+| `*9999#` | inactief                 | wisselen tussen LOKAAL en PLC (onthouden in modus.txt) |
+| `*0000#` | **overal**               | terug naar inactief, ook midden in een puzzel          |
+| `*7777#` | **overal**               | naar het testmenu (`1`-`3` = puzzel, `#` = terug)      |
+| `*8888#` | **tijdens een puzzel**   | deze puzzel overslaan (ook in het testmenu)            |
 
-**Geheime resetcode:** met `CODE_NOODRESET` (in `instellingen.py`) zet de spelleiding de doos op elk moment terug naar inactief: midden in een puzzel, op een tussenscherm, in het testmenu of op het eindscherm. Tijdens de puzzels wordt het keypad daarvoor stil in de gaten gehouden (geen klik, niets op de LCD). Na een `*` moet de code binnen 5 s per toets af zijn (`CODE_NOODRESET_MS`), anders vervalt hij. In puzzel 3 (simulatie) tellen de cijfers na een `*` niet als weerstand. Hetzelfde kan op afstand met `Commando/Reset` via MQTT (zie hieronder). Na een reset stuurt de box `Event` = `noodreset`.
+Zodra je `*` drukt, toont de tweede LCD-regel `Code: ` met een **blokje per cijfer**: de code zelf blijft verborgen.
+Dat werkt overal, ook midden in een puzzel; de puzzeltekst komt terug zodra de code af is.
+Een code vervalt als er 8 s geen toets meer komt (`CODE_TIMEOUT_MS`). In puzzel 3 (simulatie) tellen de cijfers na een `*` niet als weerstand.
+Toetsen die je indrukt terwijl een melodie speelt, worden niet gelezen: tik de code dan opnieuw.
+
+Via MQTT: `Commando/Reset` doet hetzelfde als `*0000#` (zie hieronder). De box stuurt `Event` = `reset` na een reset en `puzzelN_overgeslagen` na `*8888#`.
 
 Alle codes en instellingen staan in `instellingen.py`.
 
@@ -96,7 +101,7 @@ Metrics van het device `Puzzels`:
 | ---------------- | ------- | -------------------------------------------------------- |
 | `Status`         | String  | inactief, puzzel1, puzzel2, puzzel3, opgelost, test      |
 | `Modus`          | String  | LOKAAL of PLC                                            |
-| `Event`          | String  | puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost, noodreset |
+| `Event`          | String  | puzzelN_opgelost, puzzelN_overgeslagen, reset            |
 | `Code`           | String  | code van puzzel 3 (als `MQTT_STUUR_CODE = True`)         |
 | `Commando/Start` | Boolean | `true` sturen via DCMD = `*1234#`                        |
 | `Commando/Reset` | Boolean | `true` via DCMD = op elk moment terug naar inactief (ook midden in een puzzel) |
@@ -152,7 +157,8 @@ Zonder `RPi.GPIO` start het script vanzelf in simulatie, in een **simulatievenst
 - Puzzel 3 werkt in simulatie met het keypad: `1`-`8` = weerstand in/uit, `9` = serie/parallel, `0` = alles wissen.
 - Onderaan: de MQTT-verbinding, de eigen status en die van de andere boxen. De Sparkplug-berichten gaan echt naar de broker.
 
-Het venster heeft geen geluid; de buzzer toont de toonhoogte.
+Op Windows hoor je de **buzzer** via de luidsprekers (vinkje *Geluid* om uit te zetten, of `ESCAPE_GELUID=0`).
+Op Mac/Linux blijft het stil; het venster toont dan alleen de toonhoogte.
 
 ### Alleen de console
 
@@ -171,7 +177,7 @@ De LCD verschijnt dan als tekst. Typ + Enter:
 1. Open een nieuw MicroPython-project voor de Pico W op [wokwi.com](https://wokwi.com) (of het origineel uit `wokwi/wokwi-project.txt`).
 2. Vervang `diagram.json` door `wokwi/diagram.json`.
 3. Voeg deze bestanden toe: `main.py`, `compat.py`, `instellingen.py`, `drivers.py`, `hardware.py`, `hulp.py`, `codes.py`, `communicatie.py`, `node_pico.py`, `puzzel1.py`, `puzzel2.py`, `puzzel3.py`.
-   (`node.py`, `config.py`, `pi_hw.py`, `gui_sim.py`, `system_info.py` en `core/` zijn niet nodig in Wokwi.)
+   (`node.py`, `config.py`, `pi_hw.py`, `gui_sim.py`, `sim_geluid.py`, `system_info.py` en `core/` zijn niet nodig in Wokwi.)
 
 In Wokwi gebruikt de box de Pico-pinnen en WiFi `Wokwi-GUEST`, met dezelfde Sparkplug B-topics.
 
@@ -185,7 +191,7 @@ In Wokwi gebruikt de box de Pico-pinnen en WiFi `Wokwi-GUEST`, met dezelfde Spar
 | `hulp.py`, `codes.py`          | keypad, geluid, leds, matrix; codes en modus                    |
 | `hardware.py`, `drivers.py`    | pinnen en apparaten; drivers LCD, ADS1115, MAX7219              |
 | `pi_hw.py`, `compat.py`        | Pi 4B: MicroPython-klassen nagebootst (+ simulatie)             |
-| `gui_sim.py`                   | simulatievenster (tkinter) voor Windows/Mac                     |
+| `gui_sim.py`, `sim_geluid.py` | simulatievenster (tkinter) en buzzergeluid voor Windows/Mac    |
 | `communicatie.py`              | Sparkplug B: wat de box stuurt en ontvangt                      |
 | `node.py`, `config.py`         | Pi 4B: Sparkplug B-node (uit de demo), broker-gegevens uit .env |
 | `node_pico.py`                 | Pico W/Wokwi: zelfde Sparkplug B-node met umqtt                 |
