@@ -12,7 +12,7 @@ Dezelfde code draait op:
 | Waar                   | Waarvoor          | Hoe                                                     |
 | ---------------------- | ----------------- | ------------------------------------------------------- |
 | **Raspberry Pi 4B**    | het echte project | `python3 main.py`                                       |
-| Windows/Mac            | snel testen       | `python main.py` (simulatie in de console)              |
+| Windows/Mac            | spelen en testen  | `python main.py` of F5 in VS Code (simulatievenster)    |
 | Pico W in **Wokwi**    | simulatie         | project in `wokwi/` (zie onder)                         |
 
 ## Keypad-codes
@@ -118,7 +118,37 @@ Standaard Sparkplug-hosts (zoals Ignition) verwachten binaire protobuf; deze box
 
 ## Simulatie op Windows/Mac
 
-Zonder `RPi.GPIO` start het script vanzelf in simulatie. De LCD verschijnt in de console. Typ + Enter:
+Zonder `RPi.GPIO` start het script vanzelf in simulatie, in een **simulatievenster** (tkinter, zit al in Python).
+
+### In Visual Studio Code
+
+1. Installeer Python 3 (vink "tcl/tk" aan, staat standaard aan) en de extensie *Python* van Microsoft.
+2. Open deze map en maak de omgeving in de terminal:
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+3. Druk **F5** en kies *Escape room: simulatievenster* (staat in `.vscode/launch.json`).
+
+### Het venster
+
+![Simulatievenster](img/simulatievenster.png)
+
+- **LCD**, **dotmatrix**, **RGB-leds**, **status-led** en **buzzer** tonen wat de echte box zou tonen.
+  De matrix wordt gelezen uit wat naar de MAX7219 gestuurd wordt, dus ook de instellingen `MATRIX_...` voor de oriëntatie tellen mee.
+- **Keypad**: klikken, of de toetsen `0`-`9`, `*` en `#` op je toetsenbord.
+- **Potmeters** R, G, B: de schuifregelaars (puzzel 1).
+- **Drukknop**: klikken of de **spatiebalk** (puzzel 2); ingedrukt houden telt als inhouden.
+- Puzzel 3 werkt in simulatie met het keypad: `1`-`8` = weerstand in/uit, `9` = serie/parallel, `0` = alles wissen.
+- Onderaan: de MQTT-verbinding, de eigen status en die van de andere boxen. De Sparkplug-berichten gaan echt naar de broker.
+
+Het venster heeft geen geluid; de buzzer toont de toonhoogte.
+
+### Alleen de console
+
+Start met de omgevingsvariabele `ESCAPE_SIM=console` (of kies in VS Code *Escape room: simulatie in de console*).
+De LCD verschijnt dan als tekst. Typ + Enter:
 
 | Invoer        | Wat                                                  |
 | ------------- | ---------------------------------------------------- |
@@ -132,7 +162,7 @@ Zonder `RPi.GPIO` start het script vanzelf in simulatie. De LCD verschijnt in de
 1. Open een nieuw MicroPython-project voor de Pico W op [wokwi.com](https://wokwi.com) (of het origineel uit `wokwi/wokwi-project.txt`).
 2. Vervang `diagram.json` door `wokwi/diagram.json`.
 3. Voeg deze bestanden toe: `main.py`, `compat.py`, `instellingen.py`, `drivers.py`, `hardware.py`, `hulp.py`, `codes.py`, `communicatie.py`, `node_pico.py`, `puzzel1.py`, `puzzel2.py`, `puzzel3.py`.
-   (`node.py`, `config.py`, `pi_hw.py`, `system_info.py` en `core/` zijn alleen voor de Pi.)
+   (`node.py`, `config.py`, `pi_hw.py`, `gui_sim.py`, `system_info.py` en `core/` zijn niet nodig in Wokwi.)
 
 In Wokwi gebruikt de box de Pico-pinnen en WiFi `Wokwi-GUEST`, met dezelfde Sparkplug B-topics.
 
@@ -146,6 +176,7 @@ In Wokwi gebruikt de box de Pico-pinnen en WiFi `Wokwi-GUEST`, met dezelfde Spar
 | `hulp.py`, `codes.py`          | keypad, geluid, leds, matrix; codes en modus                    |
 | `hardware.py`, `drivers.py`    | pinnen en apparaten; drivers LCD, ADS1115, MAX7219              |
 | `pi_hw.py`, `compat.py`        | Pi 4B: MicroPython-klassen nagebootst (+ simulatie)             |
+| `gui_sim.py`                   | simulatievenster (tkinter) voor Windows/Mac                     |
 | `communicatie.py`              | Sparkplug B: wat de box stuurt en ontvangt                      |
 | `node.py`, `config.py`         | Pi 4B: Sparkplug B-node (uit de demo), broker-gegevens uit .env |
 | `node_pico.py`                 | Pico W/Wokwi: zelfde Sparkplug B-node met umqtt                 |

@@ -31,12 +31,15 @@ class _Sim:
     def __init__(self):
         self.pins = {}
         self.toets = None           # (rij, kolom) van de ingedrukte toets
-        self.knop_tot = 0           # time.monotonic() tot wanneer de knop ingedrukt is
+        self.knop_tot = 0           # time.monotonic() tot wanneer de knop ingedrukt is (console)
+        self.knop = False           # knop ingedrukt (simulatievenster)
         self.ads = [0.0] * 4        # spanning per ADS1115-kanaal (V)
+        self.pwm = {}               # pin -> (frequentie, duty_u16) van leds en buzzer
+        self.matrix = [[0] * 8 for _ in range(8)]   # matrix[rij][chip] zoals naar de MAX7219 gestuurd
 
     def lees(self, nr):
         if nr == PIN_KNOP:
-            return 1 if time.monotonic() < self.knop_tot else 0
+            return 1 if self.knop or time.monotonic() < self.knop_tot else 0
         if nr in PIN_KEYPAD_KOLOMMEN and self.toets is not None:
             r, c = self.toets
             if PIN_KEYPAD_KOLOMMEN.index(nr) == c and self.pins.get(PIN_KEYPAD_RIJEN[r]):
@@ -137,6 +140,8 @@ class PWM:
         self._freq = f
         if self._pwm:
             self._pwm.ChangeFrequency(f)
+        else:
+            _sim.pwm[self.nr] = (self._freq, self._duty)
 
     def duty_u16(self, d=None):
         if d is None:
@@ -144,6 +149,8 @@ class PWM:
         self._duty = d
         if self._pwm:
             self._pwm.ChangeDutyCycle(max(0.0, min(100.0, d * 100 / 65535)))
+        else:
+            _sim.pwm[self.nr] = (self._freq, self._duty)
 
 
 class AdsKanaal:
@@ -196,6 +203,14 @@ class SPI:
     def write(self, data):
         if self.dev:
             self.dev.writebytes2(bytes(data))
+            return
+        # Simulatie: de rijen (register 1-8) onthouden zoals de MAX7219-ketting ze zou tonen.
+        # Het eerste paar in de data gaat naar de laatste chip in de ketting.
+        paren = [(data[i], data[i + 1]) for i in range(0, len(data) - 1, 2)]
+        for i, (reg, val) in enumerate(paren):
+            chip = len(paren) - 1 - i
+            if 1 <= reg <= 8 and chip < len(_sim.matrix[0]):
+                _sim.matrix[reg - 1][chip] = val
 
 
 class GeenPin:
@@ -210,6 +225,7 @@ class SimLCD:
 
     def __init__(self, rows=2):
         self.cache = [None] * rows
+        self.afdrukken = True       # False in het simulatievenster (daar staat de LCD al)
 
     def toon(self, rij, tekst):
         if rij >= len(self.cache):
@@ -217,7 +233,8 @@ class SimLCD:
         tekst = (tekst + " " * 16)[:16]
         if self.cache[rij] != tekst:
             self.cache[rij] = tekst
-            print("[LCD %d] |%s|" % (rij, tekst))
+            if self.afdrukken:
+                print("[LCD %d] |%s|" % (rij, tekst))
 
 
 def opruimen():

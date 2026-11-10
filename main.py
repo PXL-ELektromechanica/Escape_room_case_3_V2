@@ -18,6 +18,7 @@
 #    drivers.py       LCD, ADS1115, MAX7219-dotmatrix
 #    hardware.py      aanmaken van pinnen en apparaten (Pi 4B of Pico)
 #    pi_hw.py         Pi 4B: Pin/PWM/I2C/SPI via RPi.GPIO, smbus2, spidev (+ simulatie op Windows)
+#    gui_sim.py       simulatievenster (tkinter) als er geen Pi-hardware is
 #    compat.py        Pi 4B: time.sleep_ms, ticks_ms, ... zoals in MicroPython
 #    hulp.py          keypad, geluid, leds, matrix
 #    codes.py         code intikken, modus LOKAAL/PLC
@@ -161,16 +162,38 @@ def main():
             eindscherm()
 
 
-if hardware.SIMULATIE:
-    from pi_hw import start_simulator
-    print("Geen Raspberry Pi-hardware gevonden: simulatiemodus")
-    start_simulator()
-
-try:
-    main()
-except KeyboardInterrupt:
-    print("Gestopt.")
-finally:
+def afsluiten():
+    """Alles uit, netjes afmelden bij de broker (NDEATH) en de pinnen vrijgeven."""
     alles_uit()
     communicatie.stop()
     hardware.opruimen()
+
+
+def simulatievenster_gebruiken():
+    """Simulatie zonder Pi: het tkinter-venster, tenzij ESCAPE_SIM=console of tkinter ontbreekt."""
+    import os
+    if os.getenv("ESCAPE_SIM", "").lower() == "console":
+        return False
+    try:
+        import tkinter
+        return True
+    except ImportError:
+        return False
+
+
+if hardware.SIMULATIE and simulatievenster_gebruiken():
+    print("Geen Raspberry Pi-hardware gevonden: simulatievenster")
+    import gui_sim
+    hardware.lcd.afdrukken = False
+    gui_sim.start(main, afsluiten)          # spel in een thread, venster in de hoofdthread
+else:
+    if hardware.SIMULATIE:
+        from pi_hw import start_simulator
+        print("Geen Raspberry Pi-hardware gevonden: simulatie in de console")
+        start_simulator()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("Gestopt.")
+    finally:
+        afsluiten()
