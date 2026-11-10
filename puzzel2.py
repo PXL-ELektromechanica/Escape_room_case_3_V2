@@ -10,7 +10,7 @@ import time
 import random
 from instellingen import *
 from hardware import lcd, matrix, KNOP
-from hulp import speel, piep, piep_bijwerken, stop_piep, vul, flits_alles, alles_uit
+from hulp import speel, piep, piep_bijwerken, stop_piep, vul, flits_alles, alles_uit, wacht_ms
 
 
 class KnopIngehouden(Exception):
@@ -28,8 +28,8 @@ def wacht_los():
     while knop():
         if time.ticks_diff(time.ticks_ms(), begin) > P2_HOUD_MAX_MS:
             raise KnopIngehouden()
-        time.sleep_ms(10)
-    time.sleep_ms(30)
+        wacht_ms(10)
+    wacht_ms(30)
 
 
 # Smiley van 8x8 pixels (# = aan), midden op de matrix. Eerst gewoon, dan met een knipoog (Sans-stijl).
@@ -68,16 +68,16 @@ def straf_ingehouden():
     lcd.toon(0, "Niet inhouden!")
     lcd.toon(1, "Terug naar 0/%d" % P2_AANTAL_SUCCES)
     toon_gezicht(GEZICHT_OPEN)
-    time.sleep_ms(400)
+    wacht_ms(400)
     toon_gezicht(GEZICHT_KNIPOOG)
     speel(GELUID_INGEHOUDEN, VOLUME_ZACHT)
-    time.sleep_ms(300)
+    wacht_ms(300)
     vul(0)
     if knop():
         lcd.toon(1, "Laat de knop los")
         while knop():
-            time.sleep_ms(10)
-    time.sleep_ms(500)
+            wacht_ms(10)
+    wacht_ms(500)
 
 
 def wacht_stap(ms):
@@ -87,7 +87,7 @@ def wacht_stap(ms):
         if knop():
             return True
         piep_bijwerken()
-        time.sleep_ms(2)
+        wacht_ms(2)
     return False
 
 
@@ -149,9 +149,9 @@ def flits_zone(zone, keer=2):
             for x in range(kols[0] - 1, kols[-1] + 2):
                 matrix.pixel(x, y, 1)
         matrix.write()
-        time.sleep_ms(150)
+        wacht_ms(150)
         vul(0)
-        time.sleep_ms(120)
+        wacht_ms(120)
 
 
 def poging(zone, ms_per_stap, kansen):
@@ -161,7 +161,7 @@ def poging(zone, ms_per_stap, kansen):
     rij, kols = zone
     wacht_los()
     teken(zone)
-    time.sleep_ms(800)  # zone even tonen voor de led start
+    wacht_ms(800)  # zone even tonen voor de led start
 
     pos = 0
     laatste_verlies = None  # tijdstip waarop het laatste leven verloren ging
@@ -184,11 +184,11 @@ def poging(zone, ms_per_stap, kansen):
                 return False, 0
             piep(*GELUID_KANS_KWIJT)
             lcd.toon(1, "Kansen over: %d" % kansen)
-            time.sleep_ms(GELUID_KANS_KWIJT[1])
+            wacht_ms(GELUID_KANS_KWIJT[1])
             stop_piep()
-            time.sleep_ms(480)
+            wacht_ms(480)
             teken(zone)
-            time.sleep_ms(500)
+            wacht_ms(500)
             pos = 0
             laatste_verlies = None  # led start opnieuw, nieuwe tel
             continue
@@ -210,10 +210,10 @@ def uitleg():
     """Uitleg in 2 schermen, daarna start de puzzel vanzelf."""
     lcd.toon(0, "Puzzel 2: Timing")
     lcd.toon(1, "Stop de led")
-    time.sleep_ms(P2_UITLEG_MS)
+    wacht_ms(P2_UITLEG_MS)
     lcd.toon(0, "in de rechthoek")
     lcd.toon(1, "Druk op de knop!")
-    time.sleep_ms(P2_UITLEG_MS)
+    wacht_ms(P2_UITLEG_MS)
 
 
 def opgelost(laatste_zone):
@@ -224,9 +224,9 @@ def opgelost(laatste_zone):
     flits_zone(laatste_zone, keer=1)
     for _ in range(3):
         vul(1)
-        time.sleep_ms(150)
+        wacht_ms(150)
         vul(0)
-        time.sleep_ms(100)
+        wacht_ms(100)
     vul(1)
     speel(GELUID_OPGELOST)
 
@@ -263,7 +263,7 @@ def start():
                 lcd.toon(1, "Kleiner+sneller")
                 speel(GELUID_RAAK)
                 flits_zone(zones[succes - 1])
-                time.sleep_ms(300)
+                wacht_ms(300)
         else:
             succes = 0
             kansen = P2_KANSEN       # levens weer vol bij een nieuwe reeks
@@ -272,6 +272,6 @@ def start():
             lcd.toon(1, "Kansen op!")
             speel(GELUID_FOUT, VOLUME_ZACHT)
             flits_alles()
-            time.sleep_ms(400)
+            wacht_ms(400)
 
     opgelost(zones[-1])

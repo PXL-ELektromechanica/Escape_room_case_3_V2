@@ -9,6 +9,8 @@
 #    *9999#  wisselen tussen LOKAAL en PLC (wordt onthouden, ook na een herstart)
 #    *0000#  terug naar inactief (vanaf het eindscherm)
 #    *7777#  testmenu: één puzzel apart spelen
+#    CODE_NOODRESET (geheim, zie instellingen.py): op ELK moment terug naar inactief,
+#            ook midden in een puzzel of het testmenu
 #  Na elke puzzel op # drukken voor de volgende.
 #
 #  Draait op de Raspberry Pi 4B (python3 main.py) en als simulatie op een Pico W in Wokwi.
@@ -34,7 +36,7 @@ import random
 from instellingen import *
 import hardware
 from hardware import lcd, matrix
-from hulp import wacht_toets, wacht_op_toets, speel, vul, alles_uit
+from hulp import wacht_toets, wacht_op_toets, speel, vul, alles_uit, NoodReset, wacht_keypad_los
 from codes import lees_code, laad_modus, wissel_modus
 import communicatie
 import puzzel1
@@ -138,6 +140,18 @@ def eindscherm():
     lees_code(titel, (CODE_RESET,))
 
 
+def noodreset():
+    """De geheime resetcode (CODE_NOODRESET) is ingetikt, ergens in het spel: alles stoppen.
+    Daarna gaat de lus in main() verder bij inactief."""
+    alles_uit()
+    lcd.toon(0, "*** RESET ***")
+    lcd.toon(1, "Terug naar start")
+    communicatie.publiceer("event", "noodreset")
+    speel(GELUID_MODUS, VOLUME_ZACHT)
+    wacht_keypad_los()          # de # van de code loslaten, anders telt hij in het volgende scherm
+    time.sleep_ms(1200)
+
+
 def main():
     modus = laad_modus()
     if MATRIX_TEST:
@@ -147,19 +161,22 @@ def main():
     start_communicatie()
 
     while True:
-        # Inactief: wachten op een code (via het keypad of als MQTT-commando)
-        alles_uit()
-        communicatie.meld_status("inactief")
-        code = lees_code("%-10s%6s" % ("INACTIEF", modus), (CODE_START, CODE_MODUS, CODE_TEST))
+        try:
+            # Inactief: wachten op een code (via het keypad of als MQTT-commando)
+            alles_uit()
+            communicatie.meld_status("inactief")
+            code = lees_code("%-10s%6s" % ("INACTIEF", modus), (CODE_START, CODE_MODUS, CODE_TEST))
 
-        if code == CODE_MODUS:
-            modus = wissel_modus(modus)
-            communicatie.meld_vast("modus", modus)
-        elif code == CODE_TEST:
-            testmenu()
-        else:
-            speel_spel()
-            eindscherm()
+            if code == CODE_MODUS:
+                modus = wissel_modus(modus)
+                communicatie.meld_vast("modus", modus)
+            elif code == CODE_TEST:
+                testmenu()
+            else:
+                speel_spel()
+                eindscherm()
+        except NoodReset:
+            noodreset()
 
 
 def afsluiten():

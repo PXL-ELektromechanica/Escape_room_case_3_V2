@@ -23,6 +23,9 @@ Dezelfde code draait op:
 | `*9999#` | wisselen tussen LOKAAL en PLC (onthouden in modus.txt) |
 | `*0000#` | terug naar inactief (vanaf het eindscherm)             |
 | `*7777#` | testmenu: één puzzel apart spelen                      |
+| geheim   | `CODE_NOODRESET`: op elk moment terug naar inactief    |
+
+**Geheime resetcode:** met `CODE_NOODRESET` (in `instellingen.py`) zet de spelleiding de doos op elk moment terug naar inactief: midden in een puzzel, op een tussenscherm, in het testmenu of op het eindscherm. Tijdens de puzzels wordt het keypad daarvoor stil in de gaten gehouden (geen klik, niets op de LCD). Na een `*` moet de code binnen 5 s per toets af zijn (`CODE_NOODRESET_MS`), anders vervalt hij. In puzzel 3 (simulatie) tellen de cijfers na een `*` niet als weerstand. Via MQTT verschijnt dan `Event` = `noodreset`.
 
 Alle codes en instellingen staan in `instellingen.py`.
 

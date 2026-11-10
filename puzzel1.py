@@ -7,7 +7,7 @@ import time
 import random
 from instellingen import *
 from hardware import lcd, POTS, REF, SPELER, STATUS
-from hulp import speel, zet_led, alles_uit
+from hulp import speel, zet_led, alles_uit, wacht_ms
 
 
 def lees_pots():
@@ -86,7 +86,7 @@ def speel_ronde(ronde):
                   "| afwijking:", int(d), "%")
             laatste_print = nu
 
-        time.sleep_ms(10)
+        wacht_ms(10)
 
 
 def start():
@@ -103,7 +103,7 @@ def start():
             lcd.toon(1, "Volgende kleur")
             toon = GELUID_RONDE[min(ronde, len(GELUID_RONDE)) - 1]   # de toon stijgt per ronde
             speel([(toon, 180)], VOLUME_ZACHT)
-            time.sleep_ms(1200)
+            wacht_ms(1200)
 
     lcd.toon(0, "*** OPGELOST ***")
     lcd.toon(1, "Rondes voltooid")

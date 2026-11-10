@@ -13,6 +13,9 @@ CODE_START = "*1234#"         # doos actief zetten, het spel start
 CODE_MODUS = "*9999#"         # wisselen tussen LOKAAL en PLC
 CODE_RESET = "*0000#"         # terug naar inactief (vanaf het eindscherm)
 CODE_TEST = "*7777#"          # testmenu: één puzzel apart spelen
+CODE_NOODRESET = "*2580#"     # GEHEIM: op elk moment (ook midden in een puzzel) terug naar inactief
+                              # ("" = uit). Verander dit en vertel het alleen aan de spelleiding.
+CODE_NOODRESET_MS = 5000      # na een * moet de resetcode binnen deze tijd (ms) tussen twee toetsen af zijn
 CODE_CIJFERS = 4              # aantal cijfers tussen * en #
 MODUS_BESTAND = "modus.txt"   # hierin onthoudt de doos de keuze LOKAAL/PLC (naast main.py)
 

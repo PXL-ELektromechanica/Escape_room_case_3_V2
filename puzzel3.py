@@ -13,9 +13,9 @@ import random
 from instellingen import *
 from hardware import i2c, lcd, matrix, REF, P3_SIM
 from drivers import ADS1115
-from hulp import lees_toets, speel, zet_led, alles_uit, toets_klik, piep_bijwerken
+from hulp import speel, zet_led, alles_uit, toets_klik, piep_bijwerken, nieuwe_toets, wacht_ms
 
-toestand = {"aan": [False] * 8, "serie": True, "ads": None, "vorige_toets": None}
+toestand = {"aan": [False] * 8, "serie": True, "ads": None}
 
 
 def meet():
@@ -95,10 +95,9 @@ def toon_netwerk():
 def verwerk_toetsen():
     """Simulatie: een nieuwe toetsdruk past het netwerk aan."""
     piep_bijwerken()                       # klik van de vorige toetsdruk op tijd uitzetten
-    toets = lees_toets()
-    if toets == toestand["vorige_toets"]:
+    toets, code_bezig = nieuwe_toets()     # houdt ook de geheime resetcode in de gaten
+    if code_bezig:                         # na een *: mogelijk de resetcode, dus geen weerstand wisselen
         return
-    toestand["vorige_toets"] = toets
     if not (P3_SIM and toets):
         return
     toets_klik()
@@ -120,16 +119,16 @@ def uitleg():
         toestand["aan"] = [False] * 8
         toestand["serie"] = True
         toon_netwerk()
-        time.sleep_ms(P3_UITLEG_MS)
+        wacht_ms(P3_UITLEG_MS)
         lcd.toon(0, "9=serie/parallel")
         lcd.toon(1, "0=alles wissen")
     else:
         lcd.toon(1, "Bouw een netwerk")
         toestand["ads"] = ADS1115(i2c, P3_ADS_ADRES)
-        time.sleep_ms(P3_UITLEG_MS)
+        wacht_ms(P3_UITLEG_MS)
         lcd.toon(0, "tussen A en B")
         lcd.toon(1, "met weerstanden")
-    time.sleep_ms(P3_UITLEG_MS)
+    wacht_ms(P3_UITLEG_MS)
 
 
 def zoek_waarde(nr, doel):
@@ -196,7 +195,7 @@ def zoek_waarde(nr, doel):
             print("doel:", doel, "| gemeten:", None if rs is None else round(rs, 1))
             laatste_print = nu
 
-        time.sleep_ms(30)
+        wacht_ms(30)
 
 
 def start():
@@ -208,7 +207,6 @@ def start():
     print("Doelwaarden:", doelen)
 
     onthuld = ""
-    toestand["vorige_toets"] = lees_toets()
     for nr, doel in enumerate(doelen):
         zoek_waarde(nr, doel)
 
@@ -218,7 +216,7 @@ def start():
         lcd.toon(0, "JUIST! Cijfer %d" % (nr + 1))
         lcd.toon(1, "Code: %s" % code_tekst(onthuld))
         speel(GELUID_JUIST)
-        time.sleep_ms(1800)
+        wacht_ms(1800)
         zet_led(REF, UIT)
 
     zet_led(REF, GROEN)

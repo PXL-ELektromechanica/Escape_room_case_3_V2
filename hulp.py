@@ -36,8 +36,98 @@ def wacht_toets():
                 time.sleep_ms(10)
             wacht_klik_klaar()
             time.sleep_ms(30)
+            volg_reset(toets)
             return toets
         time.sleep_ms(20)
+
+
+# ---------- Geheime resetcode (CODE_NOODRESET) ----------
+class NoodReset(Exception):
+    """De geheime resetcode is ingetikt: main.py zet de doos terug op inactief."""
+
+
+_reset_invoer = ""           # code in opbouw, bv. "*25"; "" = geen code bezig
+_reset_vorige = None         # vorige toets bij het scannen tijdens een puzzel
+_reset_check = 0
+_reset_tijd = 0             # tijdstip van de laatste toets van de code in opbouw
+
+
+def volg_reset(toets):
+    """Geef elke nieuwe toetsdruk door. Gooit NoodReset zodra CODE_NOODRESET volledig is.
+    Geeft True terug als de toets bij een code in opbouw hoort (dus na een *)."""
+    global _reset_invoer, _reset_tijd
+    if not CODE_NOODRESET or toets is None or len(toets) != 1:
+        return False
+    nu = time.ticks_ms()
+    if _reset_invoer and time.ticks_diff(nu, _reset_tijd) > CODE_NOODRESET_MS:
+        _reset_invoer = ""                         # te lang gewacht: code vergeten
+    _reset_tijd = nu
+    if toets == "*":
+        _reset_invoer = "*"
+        return True
+    if not _reset_invoer:
+        return False
+    if toets == "#":
+        code = _reset_invoer + "#"
+        _reset_invoer = ""
+        if code == CODE_NOODRESET:
+            print("Geheime resetcode: terug naar inactief")
+            raise NoodReset()
+        return True
+    if len(_reset_invoer) < len(CODE_NOODRESET) - 1:
+        _reset_invoer += toets
+    else:
+        _reset_invoer = "!" * len(CODE_NOODRESET)   # te veel cijfers: deze code kan niet meer kloppen
+    return True
+
+
+def nieuwe_toets():
+    """Scant het keypad zonder te wachten (ten hoogste om de 30 ms, dat ontdendert ook).
+    Geeft (toets, hoort_bij_code) terug bij een NIEUWE toetsdruk, anders (None, False).
+    Elke nieuwe toets gaat naar volg_reset(), die NoodReset kan gooien."""
+    global _reset_vorige, _reset_check
+    nu = time.ticks_ms()
+    if time.ticks_diff(nu, _reset_check) < 30:
+        return None, False
+    _reset_check = nu
+    toets = lees_toets()
+    if toets == _reset_vorige:
+        return None, False
+    _reset_vorige = toets
+    if toets is None:
+        return None, False
+    return toets, volg_reset(toets)
+
+
+def controleer_reset():
+    """Regelmatig oproepen in de lussen van de puzzels die het keypad niet zelf gebruiken:
+    kijkt stil (zonder klik) of de geheime resetcode ingetikt wordt."""
+    if CODE_NOODRESET:
+        nieuwe_toets()
+
+
+def wacht_ms(ms):
+    """Zoals time.sleep_ms(), maar blijft intussen letten op de geheime resetcode.
+    Gebruik dit in de puzzels in plaats van time.sleep_ms()."""
+    if not CODE_NOODRESET or ms <= 10:
+        controleer_reset()
+        time.sleep_ms(ms)
+        return
+    einde = time.ticks_add(time.ticks_ms(), ms)
+    while True:
+        rest = time.ticks_diff(einde, time.ticks_ms())
+        if rest <= 0:
+            return
+        controleer_reset()
+        time.sleep_ms(min(10, rest))
+
+
+def wacht_keypad_los():
+    """Wacht tot er geen toets meer ingedrukt is (bv. de # van de resetcode)."""
+    global _reset_vorige
+    while lees_toets() is not None:
+        time.sleep_ms(10)
+    _reset_vorige = None
 
 
 def wacht_op_toets(gewenst):
