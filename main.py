@@ -1,77 +1,176 @@
-#!/usr/bin/python
-"""Startpunt: Sparkplug B node op een Raspberry Pi (of gesimuleerd op Windows)."""
-
-
-"""
-DCMD example:
-Topic: spBv1.0/SchoolLab/DCMD/Python Raspberry Pi/IO
-Payload: 
-{
-  "metrics": [
-    {
-      "name": "Outputs/e",
-      "datatype": 11,
-      "booleanValue": true
-    }
-  ]
-}
-
-or 
-
-{
-  "metrics": [
-    { "name": "Outputs/e", "datatype": 11, "booleanValue": true },
-    { "name": "Outputs/g", "datatype": 11, "booleanValue": true },
-    { "name": "Outputs/h", "datatype": 11, "booleanValue": false }
-  ]
-}
-
-NCMD example:
-Topic: spBv1.0/SchoolLab/NCMD/Python Raspberry Pi
-Payload:
-{
-  "metrics": [
-    {
-      "name": "Node Control/Rebirth",
-      "datatype": 11,
-      "booleanValue": true
-    }
-  ]
-}
-
-"""
+# =====================================================================
+#  ESCAPE ROOM BOX - HOOFDPROGRAMMA
+#    puzzel 1: RGB-kleurmatch
+#    puzzel 2: dotmatrix timing
+#    puzzel 3: weerstand bepalen
+#
+#  Codes op het keypad (altijd beginnen met * en afsluiten met #):
+#    *1234#  doos actief zetten, het spel start
+#    *9999#  wisselen tussen LOKAAL en PLC (wordt onthouden, ook na een herstart)
+#    *0000#  terug naar inactief (vanaf het eindscherm)
+#    *7777#  testmenu: één puzzel apart spelen
+#  Na elke puzzel op # drukken voor de volgende.
+#
+#  Draait op de Raspberry Pi 4B (python3 main.py) en als simulatie op een Pico W in Wokwi.
+#  Bestanden:
+#    main.py          dit bestand: inactief, spel, testmenu, eindscherm
+#    instellingen.py  ALLE instellingen (codes, pinnen, puzzels, kleuren, geluid)
+#    drivers.py       LCD, ADS1115, MAX7219-dotmatrix
+#    hardware.py      aanmaken van pinnen en apparaten (Pi 4B of Pico)
+#    pi_hw.py         Pi 4B: Pin/PWM/I2C/SPI via RPi.GPIO, smbus2, spidev (+ simulatie op Windows)
+#    compat.py        Pi 4B: time.sleep_ms, ticks_ms, ... zoals in MicroPython
+#    hulp.py          keypad, geluid, leds, matrix
+#    codes.py         code intikken, modus LOKAAL/PLC
+#    communicatie.py  MQTT met Sparkplug B (topics en metrics staan daar uitgelegd)
+#    node.py          Pi 4B: Sparkplug B-node (paho-mqtt + core/ van Eclipse Tahu)
+#    node_pico.py     Pico W: zelfde Sparkplug B-topics met umqtt (alleen Wokwi)
+#    config.py        Pi 4B: broker-gegevens uit .env (gaan voor op instellingen.py)
+#    puzzel1.py, puzzel2.py, puzzel3.py   de puzzels (elk met start())
+# =====================================================================
+import compat  # eerst: maakt time.sleep_ms enz. beschikbaar op de Pi
 import time
+import random
+from instellingen import *
+import hardware
+from hardware import lcd, matrix
+from hulp import wacht_toets, wacht_op_toets, speel, vul, alles_uit
+from codes import lees_code, laad_modus, wissel_modus
+import communicatie
+import puzzel1
+import puzzel2
+import puzzel3
 
-import config  # zet ./core/ op het zoekpad, importeer dit altijd eerst
-import gpio_io
-from node import SparkplugNode
+PUZZELS = (puzzel1, puzzel2, puzzel3)
+
+
+def matrix_test():
+    """Testpatroon: een L linksonder, daarboven stippen (1, 2, 3, 4 per module van links naar rechts)."""
+    lcd.toon(0, "Matrix-test")
+    lcd.toon(1, "L = linksonder")
+    matrix.fill(0)
+    for y in range(8):
+        matrix.pixel(0, y, 1)
+    for x in range(KOLS):
+        matrix.pixel(x, 7, 1)
+    for module in range(MATRIX_MODULES):
+        for k in range(module + 1):
+            matrix.pixel(8 * module + 2 * k + 1, 0, 1)
+    matrix.write()
+    time.sleep_ms(1750)
+    lcd.toon(0, "Stippen boven L:")
+    lcd.toon(1, "1-2-3-4 L naar R")
+    time.sleep_ms(1750)
+    vul(0)
+
+
+def nieuwe_seed():
+    """Seed uit tijd + stand van de potmeters, zodat elke start andere kleuren en zones geeft."""
+    random.seed(time.ticks_us() ^ int(sum(puzzel1.lees_pots()) * 1000))
+
+
+def start_communicatie():
+    """Verbind met WiFi en MQTT en toon het resultaat op de LCD."""
+    if not MQTT_AAN:
+        return
+    lcd.toon(0, "MQTT verbinden..")
+    lcd.toon(1, BOX_ID)
+    lcd.toon(1, "Verbonden" if communicatie.verbind() else "Offline: lokaal")
+    time.sleep_ms(1000)
+
+
+def tussenscherm(klaar, volgende):
+    """Na een puzzel: wacht op # voor de volgende."""
+    lcd.toon(0, "Puzzel %d klaar" % klaar)
+    lcd.toon(1, "# voor puzzel %d" % volgende)
+    wacht_op_toets("#")
+
+
+def speel_puzzel(nr):
+    """Speel één puzzel van het spel en meld het via MQTT."""
+    communicatie.meld_status("puzzel%d" % nr)
+    PUZZELS[nr - 1].start()
+    communicatie.publiceer("event", "puzzel%d_opgelost" % nr)
+
+
+def speel_spel():
+    """Het volledige spel: puzzel 1, 2 en 3 na elkaar."""
+    nieuwe_seed()
+    speel_puzzel(1)
+    tussenscherm(1, 2)
+    speel_puzzel(2)
+    tussenscherm(2, 3)
+    speel_puzzel(3)
+
+    communicatie.meld_status("opgelost")
+    if MQTT_STUUR_CODE:
+        communicatie.publiceer("code", P3_CODE)
+    time.sleep_ms(2500)
+
+
+def testmenu():
+    """Eén puzzel apart spelen. Toets 1-3 = puzzel, * = terug naar inactief.
+    In het testmenu worden geen events of codes via MQTT verstuurd."""
+    communicatie.meld_status("test")
+    while True:
+        alles_uit()
+        lcd.toon(0, "TEST: kies 1-3")
+        lcd.toon(1, "* = terug")
+        toets = wacht_toets()
+        if toets == "*":
+            return
+        if toets in ("1", "2", "3"):
+            print("Testmenu: puzzel", toets)
+            nieuwe_seed()
+            PUZZELS[int(toets) - 1].start()
+            time.sleep_ms(1500)
+            lcd.toon(0, "Test klaar")
+            lcd.toon(1, "# = testmenu")
+            wacht_op_toets("#")
+
+
+def eindscherm():
+    """Toont de code; alleen *0000# brengt de doos terug naar inactief."""
+    titel = "Code: %s" % " ".join(P3_CODE)
+    lcd.toon(0, titel)
+    lcd.toon(1, "")
+    speel(GELUID_EINDE)
+    lees_code(titel, (CODE_RESET,))
 
 
 def main():
-    gpio_io.setup_pins()
+    modus = laad_modus()
+    if MATRIX_TEST:
+        matrix_test()
+    print("Modus:", modus)
+    communicatie.meld_vast("modus", modus)   # eerst bewaren: zo zit de modus al in de eerste DBIRTH
+    start_communicatie()
 
-    node = SparkplugNode()
-    node.start()  # verbinden, abonneren en births publiceren
+    while True:
+        # Inactief: wachten op een code (via het keypad of als MQTT-commando)
+        alles_uit()
+        communicatie.meld_status("inactief")
+        code = lees_code("%-10s%6s" % ("INACTIEF", modus), (CODE_START, CODE_MODUS, CODE_TEST))
 
-    # Event handlers pas na de births activeren
-    gpio_io.watch_inputs(node.publish_input)
-
-    if gpio_io.SIMULATION:
-        print("RPi.GPIO niet beschikbaar, simulatiemodus actief")
-        gpio_io.start_simulator_console()
-
-    print("Sparkplug is running. Press Ctrl+C to stop.")
-
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        print("Stopping...")
-    finally:
-        gpio_io.cleanup()
-        node.stop()
-        print("Stopped.")
+        if code == CODE_MODUS:
+            modus = wissel_modus(modus)
+            communicatie.meld_vast("modus", modus)
+        elif code == CODE_TEST:
+            testmenu()
+        else:
+            speel_spel()
+            eindscherm()
 
 
-if __name__ == "__main__":
+if hardware.SIMULATIE:
+    from pi_hw import start_simulator
+    print("Geen Raspberry Pi-hardware gevonden: simulatiemodus")
+    start_simulator()
+
+try:
     main()
+except KeyboardInterrupt:
+    print("Gestopt.")
+finally:
+    alles_uit()
+    communicatie.stop()
+    hardware.opruimen()

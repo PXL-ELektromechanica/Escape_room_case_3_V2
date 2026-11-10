@@ -2,4 +2,5 @@ paho-mqtt==1.6.1
 protobuf==3.20.3
 python-dotenv==1.2.4
 RPi.GPIO==0.7.1; sys_platform == "linux"
-Test
+smbus2==0.5.0; sys_platform == "linux"
+spidev==3.6; sys_platform == "linux"

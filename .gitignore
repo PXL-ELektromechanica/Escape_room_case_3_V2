@@ -193,3 +193,5 @@ pyrightconfig.json
 .ionide
 
 # End of https://www.toptal.com/developers/gitignore/api/python,visualstudiocode
+# Escape room box: gekozen modus (LOKAAL/PLC) per toestel
+modus.txt

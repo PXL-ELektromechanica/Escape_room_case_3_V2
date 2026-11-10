@@ -2,7 +2,7 @@
 import platform
 import subprocess
 
-import gpio_io
+from pi_hw import SIMULATIE
 
 
 def _run_cmd(cmd):
@@ -14,7 +14,7 @@ def _run_cmd(cmd):
 
 
 def get_system_info():
-    if gpio_io.SIMULATION or platform.system() != "Linux":
+    if SIMULATIE or platform.system() != "Linux":
         return {
             "sw": platform.platform(),
             "hw": "simulation",
@@ -23,7 +23,7 @@ def get_system_info():
         }
     return {
         "sw": _run_cmd("uname -a"),
-        "hw": _run_cmd("cat /proc/cpuinfo | grep Hardware"),
-        "rev": _run_cmd("cat /proc/cpuinfo | grep Revision"),
-        "serial": _run_cmd("cat /proc/cpuinfo | grep Serial"),
+        "hw": _run_cmd("tr -d '\\0' < /proc/device-tree/model"),
+        "rev": _run_cmd("grep Revision /proc/cpuinfo"),
+        "serial": _run_cmd("grep Serial /proc/cpuinfo"),
     }

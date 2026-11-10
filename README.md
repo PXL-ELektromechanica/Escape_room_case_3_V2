@@ -1,93 +1,154 @@
-# Sparkplug B demo (Raspberry Pi)
+# Escape Room Box (Raspberry Pi 4B + Sparkplug B)
 
-Kleine demo die een Raspberry Pi als **Sparkplug B-node** laat werken over MQTT (met TLS).
-De Pi meldt zich aan met een birth-bericht, stuurt wijzigingen van 4 ingangen door en laat je 4 uitgangen aansturen vanaf een broker of dashboard.
-Alle berichten zijn **JSON** (handig om te lezen en te testen).
+Escape room box met drie puzzels die via **MQTT met Sparkplug B** met de andere boxen praat.
+De MQTT-communicatie is gebaseerd op de Sparkplug B-demo (paho-mqtt + Eclipse Tahu in `core/`, JSON-payloads).
 
-Geen Pi? Op Windows/Mac draait de demo in **simulatiemodus**.
+- Puzzel 1: RGB-kleurmatch (3 potmeters, 2 RGB-leds)
+- Puzzel 2: dotmatrix timing (MAX7219 4x 8x8, drukknop)
+- Puzzel 3: weerstand bepalen (ADS1115, referentieweerstand)
 
-## Snel starten
+Dezelfde code draait op:
+
+| Waar                   | Waarvoor          | Hoe                                                     |
+| ---------------------- | ----------------- | ------------------------------------------------------- |
+| **Raspberry Pi 4B**    | het echte project | `python3 main.py`                                       |
+| Windows/Mac            | snel testen       | `python main.py` (simulatie in de console)              |
+| Pico W in **Wokwi**    | simulatie         | project in `wokwi/` (zie onder)                         |
+
+## Keypad-codes
+
+| Code     | Wat                                                    |
+| -------- | ------------------------------------------------------ |
+| `*1234#` | doos actief zetten, het spel start                     |
+| `*9999#` | wisselen tussen LOKAAL en PLC (onthouden in modus.txt) |
+| `*0000#` | terug naar inactief (vanaf het eindscherm)             |
+| `*7777#` | testmenu: één puzzel apart spelen                      |
+
+Alle codes en instellingen staan in `instellingen.py`.
+
+## Raspberry Pi 4B installeren
 
 ```
-python -m venv .venv
-.venv\Scripts\activate          (Windows)   source .venv/bin/activate   (Pi/Linux)
+sudo raspi-config        -> Interface Options -> I2C: aan, SPI: aan
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env          (Windows)   cp .env.example .env        (Pi/Linux)
+python3 main.py
 ```
 
-Open `.env` en vul de gegevens van je MQTT-broker in. Start daarna:
+Zie je `MQTT: connected with result code 0` en `MQTT: publishing birth`? Dan werkt de communicatie.
 
-```
-python main.py
-```
+Starten bij het opstarten van de Pi kan bv. met een systemd-service of `crontab -e` → `@reboot`.
 
-Zie je `Connected with result code 0` en `Publishing Birth`? Dan werkt het.
+## Pinnen Raspberry Pi 4B (BCM-nummers)
 
-## Simulatiemodus (zonder Pi)
+| Onderdeel                  | GPIO (BCM)     | Fysieke pin       |
+| -------------------------- | -------------- | ----------------- |
+| I2C SDA (LCD + ADS1115)    | 2              | 3                 |
+| I2C SCL (LCD + ADS1115)    | 3              | 5                 |
+| Matrix DIN (SPI0 MOSI)     | 10             | 19                |
+| Matrix CLK (SPI0 SCLK)     | 11             | 23                |
+| Matrix CS (SPI0 CE0)       | 8              | 24                |
+| Buzzer (passief)           | 18             | 12                |
+| Keypad R1-R4               | 5, 6, 13, 19   | 29, 31, 33, 35    |
+| Keypad C1-C3               | 26, 16, 20     | 37, 36, 38        |
+| Referentie-led R, G, B     | 17, 27, 22     | 11, 13, 15        |
+| Speler-led R, G, B         | 23, 24, 25     | 16, 18, 22        |
+| Status-led                 | 4              | 7                 |
+| Drukknop (pull-down 10k)   | 21             | 40                |
 
-Zonder `RPi.GPIO` start het script vanzelf in simulatie. Typ `a`, `b`, `c` of `d` + Enter om een ingang aan/uit te zetten. Uitgangen verschijnen in de console, bv. `[SIM] GPIO 24 -> 1`.
+ADS1115 (I2C-adres 0x48, gevoed met 3V3):
 
-## Pinnen
+| Kanaal | Aansluiting                         |
+| ------ | ----------------------------------- |
+| A0     | potmeter R (puzzel 1)               |
+| A1     | potmeter G (puzzel 1)               |
+| A2     | potmeter B (puzzel 1)               |
+| A3     | punt A van het meetnetwerk (puzzel 3) |
 
-| Metric    | Pin (BCM) | Richting |
-| --------- | --------- | -------- |
-| Inputs/a  | 17        | ingang   |
-| Inputs/b  | 18        | ingang   |
-| Inputs/c  | 22        | ingang   |
-| Inputs/d  | 23        | ingang   |
-| Outputs/e | 24        | uitgang  |
-| Outputs/f | 25        | uitgang  |
-| Outputs/g | 5         | uitgang  |
-| Outputs/h | 6         | uitgang  |
+LCD 16x2 met I2C-rugje op adres 0x27. De Pi heeft geen analoge ingangen, daarom lopen de potmeters via de ADS1115.
+Alle pinnen zijn aan te passen in `instellingen.py` (blok `else:` onder "Pinnen").
 
-Aanpassen kan in `config.py`.
+**Let op:** de GPIO's van de Pi zijn 3,3 V. Voed de potmeters, de drukknop en het meetnetwerk met 3V3, niet met 5 V.
 
-## Topics
+## MQTT / Sparkplug B
 
-Met groep `SchoolLab` en node `Python Raspberry Pi`:
+Standaard: broker `test.mosquitto.org`, poort 1883, zonder login (instellingen in `instellingen.py`).
+Een andere broker (bv. EMQX met TLS)? Kopieer `.env.example` naar `.env` en vul de gegevens in; `.env` komt niet in git.
 
-| Bericht | Topic                                             | Richting     |
-| ------- | ------------------------------------------------- | ------------ |
-| NBIRTH  | `spBv1.0/SchoolLab/NBIRTH/Python Raspberry Pi`    | Pi -> broker |
-| DBIRTH  | `spBv1.0/SchoolLab/DBIRTH/Python Raspberry Pi/IO` | Pi -> broker |
-| DDATA   | `spBv1.0/SchoolLab/DDATA/Python Raspberry Pi/IO`  | Pi -> broker |
-| NCMD    | `spBv1.0/SchoolLab/NCMD/Python Raspberry Pi`      | broker -> Pi |
-| DCMD    | `spBv1.0/SchoolLab/DCMD/Python Raspberry Pi/IO`   | broker -> Pi |
+Met groep `PXL_EscapeRoom`, box `box2` en device `Puzzels`:
 
-Tip: abonneer je op `spBv1.0/SchoolLab/#` om alles te zien.
+| Bericht | Topic                                           | Richting     |
+| ------- | ----------------------------------------------- | ------------ |
+| NBIRTH  | `spBv1.0/PXL_EscapeRoom/NBIRTH/box2`            | box → broker |
+| DBIRTH  | `spBv1.0/PXL_EscapeRoom/DBIRTH/box2/Puzzels`    | box → broker |
+| DDATA   | `spBv1.0/PXL_EscapeRoom/DDATA/box2/Puzzels`     | box → broker |
+| NDEATH  | `spBv1.0/PXL_EscapeRoom/NDEATH/box2`            | broker (last will) |
+| NCMD    | `spBv1.0/PXL_EscapeRoom/NCMD/box2`              | broker → box |
+| DCMD    | `spBv1.0/PXL_EscapeRoom/DCMD/box2/Puzzels`      | broker → box |
 
-## Zelf testen
+Metrics van het device `Puzzels`:
 
-**Een uitgang aanzetten** (DCMD):
+| Metric           | Type    | Inhoud                                                   |
+| ---------------- | ------- | -------------------------------------------------------- |
+| `Status`         | String  | inactief, puzzel1, puzzel2, puzzel3, opgelost, test      |
+| `Modus`          | String  | LOKAAL of PLC                                            |
+| `Event`          | String  | puzzel1_opgelost, puzzel2_opgelost, puzzel3_opgelost     |
+| `Code`           | String  | code van puzzel 3 (als `MQTT_STUUR_CODE = True`)         |
+| `Commando/Start` | Boolean | `true` sturen via DCMD = `*1234#`                        |
+| `Commando/Reset` | Boolean | `true` sturen via DCMD = `*0000#`                        |
+| `Commando`       | String  | `start`, `reset` of `status` via DCMD                    |
+
+De box volgt ook de `Status` van de andere boxen in dezelfde groep (DBIRTH/DDATA/NDEATH).
+Tip: abonneer je op `spBv1.0/PXL_EscapeRoom/#` om alles te zien.
+
+**Spel starten op afstand** (DCMD):
 
 ```json
-{ "metrics": [{ "name": "Outputs/e", "datatype": 11, "booleanValue": true }] }
+{ "metrics": [{ "name": "Commando/Start", "datatype": 11, "booleanValue": true }] }
 ```
 
-**Een rebirth vragen** (NCMD):
+**Rebirth vragen** (NCMD):
 
 ```json
-{
-  "metrics": [
-    { "name": "Node Control/Rebirth", "datatype": 11, "booleanValue": true }
-  ]
-}
+{ "metrics": [{ "name": "Node Control/Rebirth", "datatype": 11, "booleanValue": true }] }
 ```
 
-Stuur ze met bv. MQTTX of de online test-client van je broker.
+Standaard Sparkplug-hosts (zoals Ignition) verwachten binaire protobuf; deze box gebruikt JSON, net als de demo.
+
+## Simulatie op Windows/Mac
+
+Zonder `RPi.GPIO` start het script vanzelf in simulatie. De LCD verschijnt in de console. Typ + Enter:
+
+| Invoer        | Wat                                                  |
+| ------------- | ---------------------------------------------------- |
+| `*1234#`      | toetsen van het keypad                               |
+| `k`           | drukknop (puzzel 2); `k1500` = 1,5 s inhouden        |
+| `p 50 20 80`  | potmeters R G B in % (puzzel 1)                      |
+| `1`-`9`, `0`  | puzzel 3: weerstanden kiezen (simulatiemodus)        |
+
+## Simulatie in Wokwi (Pico W)
+
+1. Open een nieuw MicroPython-project voor de Pico W op [wokwi.com](https://wokwi.com) (of het origineel uit `wokwi/wokwi-project.txt`).
+2. Vervang `diagram.json` door `wokwi/diagram.json`.
+3. Voeg deze bestanden toe: `main.py`, `compat.py`, `instellingen.py`, `drivers.py`, `hardware.py`, `hulp.py`, `codes.py`, `communicatie.py`, `node_pico.py`, `puzzel1.py`, `puzzel2.py`, `puzzel3.py`.
+   (`node.py`, `config.py`, `pi_hw.py`, `system_info.py` en `core/` zijn alleen voor de Pi.)
+
+In Wokwi gebruikt de box de Pico-pinnen en WiFi `Wokwi-GUEST`, met dezelfde Sparkplug B-topics.
 
 ## Bestanden
 
-| Bestand          | Wat doet het                                                                |
-| ---------------- | --------------------------------------------------------------------------- |
-| `main.py`        | Startpunt                                                                   |
-| `config.py`      | Instellingen en pinnen                                                      |
-| `node.py`        | MQTT, births, commando's en data                                            |
-| `gpio_io.py`     | GPIO (echt of gesimuleerd)                                                  |
-| `system_info.py` | Hardware-info voor de NBIRTH                                                |
-| `core/`          | Sparkplug B-bibliotheek van [Eclipse Tahu](https://github.com/eclipse/tahu) |
-| `.env`           | Je eigen logingegevens (niet in git!)                                       |
-
-## Let op
-
-- Standaard Sparkplug-hosts (zoals Ignition) verwachten binaire protobuf. Deze demo gebruikt JSON, dus die kunnen de berichten niet lezen.
+| Bestand                        | Wat doet het                                                    |
+| ------------------------------ | --------------------------------------------------------------- |
+| `main.py`                      | startpunt: inactief, spel, testmenu, eindscherm                 |
+| `instellingen.py`              | alle instellingen (codes, MQTT, pinnen Pi en Pico, puzzels)     |
+| `puzzel1.py` … `puzzel3.py`    | de puzzels                                                      |
+| `hulp.py`, `codes.py`          | keypad, geluid, leds, matrix; codes en modus                    |
+| `hardware.py`, `drivers.py`    | pinnen en apparaten; drivers LCD, ADS1115, MAX7219              |
+| `pi_hw.py`, `compat.py`        | Pi 4B: MicroPython-klassen nagebootst (+ simulatie)             |
+| `communicatie.py`              | Sparkplug B: wat de box stuurt en ontvangt                      |
+| `node.py`, `config.py`         | Pi 4B: Sparkplug B-node (uit de demo), broker-gegevens uit .env |
+| `node_pico.py`                 | Pico W/Wokwi: zelfde Sparkplug B-node met umqtt                 |
+| `system_info.py`               | hardware-info voor de NBIRTH                                    |
+| `core/`                        | Sparkplug B-bibliotheek van [Eclipse Tahu](https://github.com/eclipse/tahu) |
+| `wokwi/`                       | Wokwi-schema van de simulatie                                   |
