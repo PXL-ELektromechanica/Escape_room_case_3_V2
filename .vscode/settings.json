@@ -2,6 +2,10 @@
     "python.analysis.extraPaths": [
         "./core"
     ],
+<<<<<<< HEAD
     "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
     "python-envs.defaultEnvManager": "ms-python.python:system"
+=======
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe"
+>>>>>>> 19761254bba1744e856b8ccc92c53d8ecb32075b
 }

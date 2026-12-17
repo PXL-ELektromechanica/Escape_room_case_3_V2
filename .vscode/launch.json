@@ -2,6 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
+<<<<<<< HEAD
             "name": "Box 3 (offline, zonder broker)",
             "type": "debugpy",
             "request": "launch",
@@ -42,6 +43,23 @@
                 "Box 3 (met broker uit .env)",
                 "Test: doen alsof dit box 4 is (met broker)"
             ]
+=======
+            "name": "Escape room: simulatievenster",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Escape room: simulatie in de console",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "env": { "ESCAPE_SIM": "console" }
+>>>>>>> 19761254bba1744e856b8ccc92c53d8ecb32075b
         }
     ]
 }

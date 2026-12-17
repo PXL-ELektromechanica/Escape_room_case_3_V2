@@ -1,7 +1,20 @@
+<<<<<<< HEAD
 """Alle instellingen op één plek."""
 import os
 import sys
 from dotenv import load_dotenv
+=======
+"""MQTT- en Sparkplug-instellingen voor de Raspberry Pi (gewone Python, niet voor Wokwi).
+
+De standaardwaarden komen uit instellingen.py. Staat er een bestand .env naast dit
+bestand (kopie van .env.example), dan gaan de waarden daarin voor. Zo blijven een
+gebruikersnaam en wachtwoord van een echte broker buiten git.
+"""
+import os
+import sys
+
+import instellingen as inst
+>>>>>>> 19761254bba1744e856b8ccc92c53d8ecb32075b
 
 # ============================================================
 # PADEN
@@ -14,11 +27,20 @@ if CORE_DIR not in sys.path:
     sys.path.insert(0, CORE_DIR)
 
 # .env laden vanaf de plek van dit bestand (niet vanaf de huidige map)
+<<<<<<< HEAD
 load_dotenv(os.path.join(BASE_DIR, ".env"))
+=======
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(BASE_DIR, ".env"))
+except ImportError:
+    pass
+>>>>>>> 19761254bba1744e856b8ccc92c53d8ecb32075b
 
 # ============================================================
 # MQTT
 # ============================================================
+<<<<<<< HEAD
 # De gevoelige waarden staan in het bestand .env (niet in git).
 # Kopieer .env.example naar .env en vul je gegevens in.
 # In offline-modus (python main.py --offline) is .env niet nodig.
@@ -43,11 +65,26 @@ def check_mqtt_settings():
             "Kopieer .env.example naar .env en vul de waarden in, "
             "of start zonder broker met: python main.py --offline"
         )
+=======
+
+
+def _ja(waarde):
+    return str(waarde).strip().lower() in ("1", "true", "ja", "yes", "on")
+
+
+MQTT_HOST = os.getenv("MQTT_HOST") or inst.MQTT_BROKER
+MQTT_PORT = int(os.getenv("MQTT_PORT") or inst.MQTT_POORT)
+MQTT_TLS = _ja(os.getenv("MQTT_TLS")) if os.getenv("MQTT_TLS") else inst.MQTT_TLS
+MQTT_USERNAME = os.getenv("MQTT_USERNAME") or inst.MQTT_GEBRUIKER
+MQTT_PASSWORD = os.getenv("MQTT_PASSWORD") or inst.MQTT_WACHTWOORD
+MQTT_KEEPALIVE = inst.MQTT_KEEPALIVE
+>>>>>>> 19761254bba1744e856b8ccc92c53d8ecb32075b
 
 # ============================================================
 # SPARKPLUG
 # ============================================================
 
+<<<<<<< HEAD
 GROUP_ID = "SchoolLab"
 DEVICE_NAME = "IO"
 
@@ -86,3 +123,8 @@ ADMIN_TIMEOUT_MS = 10000            # beheermenu sluit na 10 s zonder toets
 
 # Bestand waarin de gekozen modus (LOKAAL/PLC) onthouden wordt
 SETTINGS_FILE = os.path.join(BASE_DIR, "instellingen_box%d.json" % BOX_NR)
+=======
+GROUP_ID = os.getenv("SPB_GROEP") or inst.SPB_GROEP
+NODE_NAME = os.getenv("BOX_ID") or inst.BOX_ID
+DEVICE_NAME = inst.SPB_DEVICE
+>>>>>>> 19761254bba1744e856b8ccc92c53d8ecb32075b
