@@ -1,0 +1,47 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Box 3 (offline, zonder broker)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "args": ["--offline"],
+            "env": { "BOX_NR": "3" },
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Box 3 (met broker uit .env)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "env": { "BOX_NR": "3" },
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Test: doen alsof dit box 4 is (met broker)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "env": { "BOX_NR": "4" },
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "PLC-simulator (met broker)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/plc_sim.py",
+            "console": "integratedTerminal"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Test: PLC-sim + box 3 + box 4 (met broker)",
+            "configurations": [
+                "PLC-simulator (met broker)",
+                "Box 3 (met broker uit .env)",
+                "Test: doen alsof dit box 4 is (met broker)"
+            ]
+        }
+    ]
+}
